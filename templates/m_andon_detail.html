@@ -1,0 +1,81 @@
+{% extends 'm_base.html' %}
+{% block content %}
+<div class="card">
+  <div class="row"><b>{{ t.ticket_no }}</b>
+    <span class="badge {% if t.status == 'closed' %}ok{% elif t.status == 'calling' %}danger{% elif t.status == 'recovered' %}info{% else %}warn{% endif %}">{{ ANDON_STATUS.get(t.status, t.status) }}</span></div>
+  <div class="divider"></div>
+  <div class="muted">线体</div><div>{{ t.line_code }}</div>
+  <div class="muted" style="margin-top:8px">设备</div><div>{{ t.device_code or '-' }}</div>
+  <div class="muted" style="margin-top:8px">呼叫类型 / 优先级</div>
+  <div>{{ t.call_type }} / {{ prio_cn }}</div>
+  <div class="muted" style="margin-top:8px">设备 / 呼叫对象</div><div>{{ t.device_code or '-' }} / {{ t.callee_name or '-' }}</div>
+  <div class="muted" style="margin-top:8px">时限（分）：响应 / 处理升级 / 闭环升级</div>
+  <div>{% for nm, lim, who in esc %}{{ lim }}{% if not loop.last %} / {% endif %}{% endfor %}</div>
+  <div class="muted" style="margin-top:8px">问题描述</div>
+  <div>{{ t.description }}</div>
+  <div class="muted" style="margin-top:8px">呼叫人 / 处理人 / 闭环人</div>
+  <div>{{ t.caller }} / {{ t.handler_name or '-' }} / {{ t.closer or '-' }}</div>
+  <div class="muted" style="margin-top:8px">停机时长（发起 → 确认恢复）</div>
+  <div>{{ d_dur }} 分钟</div>
+</div>
+
+{% if t.status != 'closed' and can('andon:handle') %}
+<div class="card">
+  <h2>处理操作</h2>
+  <form method="post">
+    {% if t.status == 'calling' %}
+      <button name="action" value="accept" class="btn ok">接单</button>
+    {% elif t.status == 'accepted' %}
+      <button name="action" value="process" class="btn warn">开始处理</button>
+    {% elif t.status == 'processing' %}
+      <button name="action" value="recover" class="btn">确认恢复</button>
+    {% elif t.status == 'recovered' %}
+      <button name="action" value="close" class="btn">闭环</button>
+    {% endif %}
+  </form>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>归因与改善（停机记录）</h2>
+  {% if not d %}
+  <p class="muted" style="margin-bottom:0">未关联停机记录。</p>
+  {% elif not slice_editable %}
+  <p class="muted" style="margin-bottom:0">停机记录已关闭，除管理员外不可再修改归因、改善对策及状态。</p>
+  {% else %}
+  <p class="muted">停机记录尚未关闭，可前往填报归因、改善对策与状态。</p>
+  <a class="btn small" href="/m/slice/{{ d.id }}">前往归因填报</a>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>处理进度</h2>
+  <div class="tl">
+    {% for s in steps %}
+    <div class="step done">
+      <b>{{ s.name }}</b>
+      <div class="muted">{{ s.time }}</div>
+    </div>
+    {% endfor %}
+    {% for s in pending_steps %}
+    <div class="step">
+      <b style="color:var(--muted)">{{ s.name }}</b>
+      <div class="muted">待处理</div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>关联停机记录</h2>
+  {% if d %}
+  <div class="row"><span class="muted">切片ID</span><span style="font-size:12px"><a href="/m/slice/{{ d.id }}">{{ d.slice_code }}</a></span></div>
+  <div class="row" style="margin-top:6px"><span class="muted">时长</span><b>{{ d.duration_min|min1 }} 分钟</b></div>
+  <div class="row" style="margin-top:6px"><span class="muted">原因</span><span>{{ d.reason or '-' }}</span></div>
+  <div class="muted" style="margin-top:8px">备注</div>
+  <div>{{ d.remark or '-' }}</div>
+  {% else %}
+  <p class="muted" style="margin-bottom:0">未关联停机记录。</p>
+  {% endif %}
+</div>
+{% endblock %}

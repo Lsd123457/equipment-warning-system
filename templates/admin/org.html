@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+{% block title %}组织架构（组织树）{% endblock %}
+{% block heading %}组织架构（组织树）{% endblock %}
+{% block content %}
+<div class="card"><div class="card-body">
+<p class="text-muted small mb-0">组织树用于安灯超时逐级升级：接单超时→站点负责人本人，处理超时→其所属组织负责人，闭环超时→上一级组织负责人。编辑组织可指定该组织负责人；编辑用户可指定所属组织。</p>
+</div></div>
+
+<div class="row"><div class="col-md-4">
+<div class="card"><div class="card-header">新增组织</div><div class="card-body">
+<form method="post">
+  <div class="mb-2"><label class="form-label small">组织名称</label><input name="name" class="form-control form-control-sm" required placeholder="如 生产部 / 工程组 / 班组A"></div>
+  <div class="mb-2"><label class="form-label small">组织编码</label><input name="code" class="form-control form-control-sm" placeholder="选填"></div>
+  <div class="mb-2"><label class="form-label small">上级组织</label><select name="parent_id" class="form-select form-select-sm"><option value="">无（顶层）</option>
+    {% for o in orgs %}<option value="{{ o.id }}">{{ '　' * o.depth }}{{ o.name }}</option>{% endfor %}</select></div>
+  <div class="mb-2"><label class="form-label small">组织负责人</label><select name="leader_user_id" class="form-select form-select-sm"><option value="">未指定</option>
+    {% for u in users %}<option value="{{ u.id }}">{{ u.real_name }}（{{ u.username }}）</option>{% endfor %}</select></div>
+  <div class="mb-2"><label class="form-label small">同级排序</label><input type="number" name="sort_order" value="0" class="form-control form-control-sm"></div>
+  <div class="form-check mb-2 small"><input class="form-check-input" type="checkbox" name="active" id="ac" checked><label class="form-check-label" for="ac">启用</label></div>
+  <button class="btn btn-sm btn-primary">新增组织</button>
+</form>
+</div></div>
+</div><div class="col-md-8">
+<div class="card"><div class="card-header">组织树（{{ tree|length }} 个节点）</div>
+<table class="table table-sm mb-0"><thead><tr><th>组织</th><th>负责人</th><th>成员数</th><th>状态</th><th>操作</th></tr></thead><tbody>
+{% for o in tree %}
+<tr>
+  <td><span style="padding-left:{{ o.left_plain }}px">{{ o.name }}</span><br><small class="text-muted" style="padding-left:{{ o.left_plain }}px">{{ o.code }}</small></td>
+  <td>{{ o.leader_name }}</td>
+  <td>{{ o.members }}</td>
+  <td>{% if o.active %}<span class="badge bg-success">启用</span>{% else %}<span class="badge bg-secondary">停用</span>{% endif %}</td>
+  <td><a href="/admin/org/{{ o.id }}/edit" class="btn btn-sm btn-outline-primary">编辑</a>
+    <form method="post" action="/admin/org/{{ o.id }}/delete" style="display:inline" onsubmit="return confirm('删除该组织？')"><button class="btn btn-sm btn-outline-danger">删除</button></form></td>
+</tr>
+{% else %}
+<tr><td colspan="5" class="text-center text-muted">暂无组织</td></tr>
+{% endfor %}
+</tbody></table></div>
+</div></div>
+{% endblock %}

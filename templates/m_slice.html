@@ -1,0 +1,64 @@
+{% extends 'm_base.html' %}
+{% block content %}
+<div class="card">
+  <div class="row"><b>{{ d.station_code }}</b>
+    <span class="badge {% if d.status == 'closed' %}ok{% elif d.status == 'pending' %}danger{% elif d.status == 'improved' %}info{% else %}warn{% endif %}">{{ SLICE_STATUS.get(d.status, d.status) }}</span></div>
+  <p class="muted" style="margin-top:6px">记录号 {{ d.slice_code }}</p>
+  <p class="muted" style="margin-bottom:0">
+    线体：{{ d.line_name or '-' }}　时长：{{ d.duration_min|min1 }} 分钟<br>
+    起止：{{ (d.start_time or '')[5:16] }} → {{ (d.end_time or '')[5:16] }}<br>
+    来源：{{ SOURCE_LABEL.get(d.source, d.source) }}　状态：{{ SLICE_STATUS.get(d.status, d.status) }}
+  </p>
+  {% if d.status == 'closed' and not is_admin %}
+  <p class="muted">该停机记录已关闭，除管理员外不可再修改。</p>
+  {% endif %}
+  <p class="muted" style="margin-bottom:0">
+    发起人：{{ d.initiator or '-' }}
+    ｜处理人：{{ d.handler or '-' }}
+  </p>
+</div>
+
+{% if editable %}
+<div class="card">
+  <h2>归因填报</h2>
+  <form method="post">
+    <label>停机分类</label>
+    <select name="category_id">
+      <option value="">未选择</option>
+      {% for c in cats %}<option value="{{ c.id }}" {% if d.category_id == c.id %}selected{% endif %}>{{ c.big_class }} / {{ c.name }}</option>{% endfor %}
+    </select>
+    <label>停机原因</label>
+    <input name="reason" value="{{ d.reason or '' }}" placeholder="如 设备故障">
+    <label>损失数量</label>
+    <input name="loss_qty" type="number" step="any" value="{{ d.loss_qty if d.loss_qty is not none else 0 }}">
+    {% if teams %}
+    <label>责任班组</label>
+    <select name="responsible_team">
+      <option value="">不指定</option>
+      {% for tm in teams %}<option value="{{ tm.name }}" {% if d.responsible_team == tm.name %}selected{% endif %}>{{ tm.name }}{% if tm.dept %}（{{ tm.dept }}）{% endif %}</option>{% endfor %}
+    </select>
+    {% else %}
+    <label>责任班组</label>
+    <input name="responsible_team" value="{{ d.responsible_team or '' }}">
+    {% endif %}
+    <label>详细备注</label>
+    <textarea name="remark">{{ d.remark or '' }}</textarea>
+    <label>改善对策</label>
+    <textarea name="improvement">{{ d.improvement or '' }}</textarea>
+    {% if is_admin %}
+    <label>状态（管理员可调整）</label>
+    <select name="status">
+      {% for k, v in SLICE_STATUS.items() %}<option value="{{ k }}" {% if d.status == k %}selected{% endif %}>{{ v }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <button class="btn" type="submit">保存归因</button>
+  </form>
+</div>
+{% elif not can('downtime:edit') %}
+<div class="card"><p class="muted" style="margin:0">当前账号无停机编辑权限（downtime:edit），仅可查看。</p></div>
+{% endif %}
+
+<div class="card">
+  <a class="btn secondary" href="/m/" style="margin-bottom:0">返回看板</a>
+</div>
+{% endblock %}

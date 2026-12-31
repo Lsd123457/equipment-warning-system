@@ -1,0 +1,92 @@
+{% extends 'base.html' %}
+{% block title %}停机详情{% endblock %}
+{% block heading %}停机切片详情{% endblock %}
+{% block content %}
+<div class="row">
+<div class="col-md-5">
+  <div class="card"><div class="card-header d-flex justify-content-between align-items-center"><span>基本信息</span>
+    <span class="badge bg-dark">{{ SLICE_STATUS.get(d.status, d.status) }}</span></div>
+    <div class="card-body small">
+    <p><b>切片ID：</b>{{ d.slice_code }}</p>
+    <p><b>站点：</b>{{ d.station_code }}（{{ d.line_name }}）</p>
+    <p><b>时段：</b>{{ d.start_time }} ~ {{ d.end_time }}</p>
+    <p><b>时长：</b>{{ d.duration_min|min2 }} 分钟</p>
+    <p><b>判定来源：</b>{{ SOURCE_LABEL.get(d.source, d.source) }}　<b>阈值版本：</b>{{ d.threshold_version or '-' }}</p>
+    <p><b>父记录：</b>{% if d.parent_id %}<a href="/downtime/{{ d.parent_id }}">#{{ d.parent_id }}</a>{% else %}无（原始记录）{% endif %}</p>
+    <p><b>来源流水ID：</b>{{ d.flow_ids or '-' }}</p>
+    <hr class="my-2">
+    <p class="mb-1"><b>发起人：</b>{{ d.initiator or '—' }}</p>
+    <p class="mb-0"><b>设备处理人：</b>{{ d.handler or '—' }}</p>
+  </div></div>
+</div>
+<div class="col-md-7">
+  <div class="card"><div class="card-header d-flex justify-content-between align-items-center"><span>归因与备注</span>
+    <span class="small text-muted">状态：{{ SLICE_STATUS.get(d.status, d.status) }}</span></div>
+  <div class="card-body">
+  {% if d.status == 'closed' %}
+    {% if is_admin %}
+  <div class="alert alert-secondary py-2 small">该停机记录<strong>已关闭</strong>。管理员可将状态改回「待归因 / 已归因 / 已改善」重新开放编辑，也可直接修改下方全部内容。</div>
+    {% else %}
+  <div class="alert alert-warning py-2 small">该停机记录<strong>已关闭</strong>，除管理员外不可再修改状态、停机分类、原因、损失数量、详细备注、改善对策等内容。如需修改，请联系管理员将状态改回「待归因 / 已归因 / 已改善」。</div>
+    {% endif %}
+  {% endif %}
+  <form method="post" id="attrForm" enctype="multipart/form-data">
+    <input type="hidden" name="action" value="save">
+    <div class="row g-2">
+      <div class="col-md-6"><label class="form-label small">停机分类</label>
+        <select name="category_id" class="form-select form-select-sm" {% if not editable %}disabled{% endif %}><option value="">未分类</option>
+        {% for c in cats %}<option value="{{ c.id }}" {% if d.category_id == c.id %}selected{% endif %}>{{ c.big_class }} / {{ c.name }}</option>{% endfor %}</select></div>
+      <div class="col-md-6"><label class="form-label small">停机原因</label><input name="reason" value="{{ d.reason or '' }}" class="form-control form-control-sm" {% if not editable %}disabled{% endif %}></div>
+      <div class="col-md-4"><label class="form-label small">损失数量</label><input type="number" name="loss_qty" value="{{ d.loss_qty|int if d.loss_qty is not none else 0 }}" class="form-control form-control-sm" {% if not editable %}disabled{% endif %}></div>
+      <div class="col-md-4"><label class="form-label small">责任班组</label>
+        <select name="responsible_team" class="form-select form-select-sm" {% if not editable %}disabled{% endif %}><option value="">未指定</option>
+        {% for t in teams %}<option value="{{ t.name }}" {% if d.responsible_team == t.name %}selected{% endif %}>{{ t.name }}</option>{% endfor %}</select></div>
+      <div class="col-md-4"><label class="form-label small">状态</label>
+        {% if is_admin %}
+        <select name="status" class="form-select form-select-sm">
+          {% for k, v in SLICE_STATUS.items() %}<option value="{{ k }}" {% if d.status == k %}selected{% endif %}>{{ v }}</option>{% endfor %}
+        </select>
+        {% else %}
+        <div class="form-control form-control-sm bg-light">{{ SLICE_STATUS.get(d.status, d.status) }}</div>
+        {% endif %}
+      </div>
+      <div class="col-md-12"><label class="form-label small">详细备注</label><textarea name="remark" rows="3" class="form-control form-control-sm" {% if not editable %}disabled{% endif %}>{{ d.remark or '' }}</textarea></div>
+      <div class="col-md-12"><label class="form-label small">改善对策</label><textarea name="improvement" rows="2" class="form-control form-control-sm" {% if not editable %}disabled{% endif %}>{{ d.improvement or '' }}</textarea></div>
+      {% if editable %}
+      <div class="col-md-12"><label class="form-label small">附件（截图/照片）</label><input type="file" name="attachment" class="form-control form-control-sm"></div>
+      {% endif %}
+    </div>
+    {% if editable %}
+    <button class="btn btn-primary btn-sm mt-3" type="submit">保存归因</button>
+    {% endif %}
+  </form>
+  </div></div>
+</div>
+</div>
+
+<div class="card"><div class="card-header">子切片（拆分记录）</div><div class="card-body">
+  <table class="table table-sm"><thead><tr><th>ID</th><th>开始</th><th>结束</th><th>时长(分)</th><th>原因</th><th>备注</th></tr></thead><tbody>
+  {% for c in children %}
+  <tr><td><a href="/downtime/{{ c.id }}">#{{ c.id }}</a></td><td>{{ c.start_time }}</td><td>{{ c.end_time }}</td>
+    <td>{{ c.duration_min|min2 }}</td><td>{{ cats_map[c.category_id].name if c.category_id and c.category_id in cats_map else '-' }}</td><td>{{ c.remark or '-' }}</td></tr>
+  {% else %}
+  <tr><td colspan="6" class="text-center text-muted">尚未拆分</td></tr>
+  {% endfor %}
+  </tbody></table>
+  {% if editable and can('downtime:edit') %}
+  <hr><p class="small text-muted">拆分格式：每行一段，用竖线分隔 — <code>开始时间|结束时间|备注</code></p>
+  <form method="post" action="/downtime/{{ d.id }}/split">
+    <textarea name="segments" rows="4" class="form-control form-control-sm" placeholder="2026-12-16 08:00:00|2026-12-16 08:20:00|换线&#10;2026-12-16 08:20:00|2026-12-16 08:50:00|设备故障">{{ default_seg }}</textarea>
+    <button class="btn btn-sm btn-warning mt-2" onclick="return confirm('拆分后原父记录保留，是否继续？')">执行拆分</button>
+  </form>
+  {% endif %}
+</div></div>
+
+<div class="card"><div class="card-header">附件</div><div class="card-body small">
+  {% for a in atts %}
+  <div><a href="/attachments/{{ a.id }}">{{ a.filename }}</a> <span class="text-muted">（{{ a.uploaded_by }} · {{ a.created_at }}）</span></div>
+  {% else %}
+  <span class="text-muted">暂无附件</span>
+  {% endfor %}
+</div></div>
+{% endblock %}

@@ -1,0 +1,53 @@
+{% extends 'm_base.html' %}
+{% block content %}
+<div class="quick">
+  <a href="/m/andon" class="{% if not status and overdue != '1' %}sel{% endif %}">全部<span class="tab-count">{{ counts.all }}</span></a>
+  <a href="/m/andon?status=open" class="{% if status == 'open' %}sel{% endif %}">未闭环<span class="tab-count hot{% if not counts.open %} zero{% endif %}">{{ counts.open }}</span></a>
+  <a href="/m/andon?overdue=1" class="{% if overdue == '1' %}sel{% endif %}">待处理/逾期</a>
+  {% for k, cls in [('calling', 'hot'), ('accepted', 'warn'), ('processing', 'warn'), ('recovered', 'info'), ('closed', '')] %}
+  <a href="/m/andon?status={{ k }}" class="{% if status == k %}sel{% endif %}">{{ ANDON_STATUS[k] }}<span class="tab-count {{ cls }}{% if not counts.get(k, 0) %} zero{% endif %}" title="{{ ANDON_STATUS[k] }}工单数">{{ counts.get(k, 0) }}</span></a>
+  {% endfor %}
+</div>
+<div class="muted" style="margin:-2px 0 10px;font-size:12px">待处理（未闭环）<b style="color:var(--muted)">{{ counts.open }}</b> 单</div>
+<form method="get" class="card" style="padding:10px 12px;margin-bottom:12px">
+  <input type="hidden" name="all" id="rangeAll" value="">
+  <input type="hidden" name="status" value="{{ status }}">
+  <input type="hidden" name="overdue" value="{{ overdue }}">
+  <div class="row" style="gap:8px">
+    <input type="date" name="start_date" value="{{ start }}" onchange="document.getElementById('rangeAll').value=''" style="flex:1;margin:0;min-height:38px;font-size:13px">
+    <input type="date" name="end_date" value="{{ end }}" onchange="document.getElementById('rangeAll').value=''" style="flex:1;margin:0;min-height:38px;font-size:13px">
+    <button class="btn small" style="width:auto;margin:0;padding:0 14px">查询</button>
+  </div>
+  <div class="muted" style="font-size:12px;margin-top:8px">
+    <span class="badge info">{{ label or '全部时间' }}</span>
+    <a href="{{ range_links.today }}" style="margin-left:10px">今日</a>
+    <a href="{{ range_links.d7 }}" style="margin-left:10px">近7天</a>
+    <a href="{{ range_links.d30 }}" style="margin-left:8px">近30天</a>
+    <a href="{{ range_links.all }}" style="margin-left:8px">全部</a>
+  </div>
+</form>
+
+{% for t in tickets %}
+<a href="/m/andon/{{ t.id }}" class="card" style="display:block;text-decoration:none;color:inherit">
+  <div class="row"><b>{{ t.ticket_no }}</b>
+    <span class="badge {% if t.status == 'closed' %}ok{% elif t.status == 'calling' %}danger{% elif t.status == 'recovered' %}info{% else %}warn{% endif %}">{{ ANDON_STATUS.get(t.status, t.status) }}</span></div>
+  <div class="muted" style="margin-top:6px">{{ t.line_code }} · {{ t.call_type }} · {{ PRIORITY_LABEL.get(t.priority, t.priority) }}</div>
+  <div style="margin-top:4px">{{ t.description }}</div>
+  <div class="row muted" style="margin-top:8px"><span>{{ (t.created_at or '')[5:16] }} 发起</span><span>{{ t.dur }} 分钟</span></div>
+</a>
+{% else %}
+<div class="card"><div class="muted">当前筛选条件下暂无安灯工单</div></div>
+{% endfor %}
+
+<div class="card" style="padding:12px">
+  <div class="row muted" style="margin-bottom:10px">
+    <span>共 <b style="color:var(--text)">{{ total }}</b> 单 · 第 <b style="color:var(--text)">{{ page }}</b>/{{ pages }} 页</span>
+    <span>每页 <select onchange="location.href=this.value" style="width:auto;min-height:34px;padding:4px 8px;margin:0;display:inline-block;font-size:14px">{% for n in [10,20,50,100,200] %}<option value="{{ url(page=1, per_page=n) }}" {% if per_page == n %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></span>
+  </div>
+  <div class="quick" style="margin-bottom:0;justify-content:center">
+    <a href="{{ url(page=page-1 if page > 1 else 1, per_page=per_page) }}" class="{% if page > 1 %}sel{% endif %}" style="{% if page <= 1 %}opacity:.4{% endif %}">‹ 上一页</a>
+    {% for it in page_items %}{% if it != '…' %}<a href="{{ url(page=it, per_page=per_page) }}" class="{% if it == page %}sel{% endif %}">{{ it }}</a>{% endif %}{% endfor %}
+    <a href="{{ url(page=page+1 if page < pages else pages, per_page=per_page) }}" class="{% if page < pages %}sel{% endif %}" style="{% if page >= pages %}opacity:.4{% endif %}">下一页 ›</a>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,198 @@
+{% extends 'base.html' %}
+{% block title %}角色与权限{% endblock %}
+{% block heading %}角色与权限{% endblock %}
+{% block style %}
+<style>
+  .perm-toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+  .perm-toolbar select{min-width:180px}
+  .perm-tree{border:1px solid #e2e8f0;border-radius:6px;padding:10px 14px;background:#fff;max-width:640px}
+  .perm-group{border-bottom:1px dashed #e2e8f0;padding:6px 0}
+  .perm-group:last-child{border-bottom:none}
+  .perm-group-head{display:flex;align-items:center;gap:8px;font-weight:600;color:#2d3748;cursor:pointer;padding:4px 0}
+  .perm-group-head input{margin:0}
+  .perm-group-head .caret{display:inline-block;width:12px;color:#718096;transition:transform .15s}
+  .perm-group.collapsed .caret{transform:rotate(-90deg)}
+  .perm-group.collapsed .perm-items{display:none}
+  .perm-items{margin:2px 0 4px 26px}
+  .perm-item{display:flex;align-items:flex-start;gap:8px;padding:3px 0;color:#4a5568}
+  .perm-item input{margin:2px 0 0}
+  .perm-item .nm{font-weight:500;min-width:120px}
+  .perm-item .code{color:#a0aec0;font-size:12px;font-family:monospace}
+  .perm-item .desc{color:#a0aec0;font-size:12px}
+  .perm-item.super .nm{color:#c05621}
+  .perm-actions{display:flex;gap:8px;align-items:center;margin-top:12px}
+  .role-meta{margin-left:auto;color:#a0aec0;font-size:12px}
+</style>
+{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span>权限维护</span>
+    <button class="btn btn-sm btn-outline-primary" id="newRoleToggle">＋ 新增角色</button>
+  </div>
+  <div class="card-body">
+    <div class="perm-toolbar">
+      <label class="form-label small mb-0">用户角色</label>
+      <select id="roleSelect" class="form-select form-select-sm">
+        {% for r in roles %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}
+      </select>
+      <label class="form-check small mb-0">
+        <input class="form-check-input" type="checkbox" id="selectAll"> 全选
+      </label>
+      <label class="form-label small mb-0">角色描述：</label>
+      <input id="roleDesc" class="form-control form-control-sm" style="max-width:260px" placeholder="角色描述">
+      <button class="btn btn-sm btn-primary" id="saveBtn">保存变更</button>
+      <span class="role-meta" id="roleMeta"></span>
+    </div>
+
+    <div class="perm-tree" id="permTree">
+      {% for gname, items in perm_groups %}{% set gi = loop.index0 %}
+      <div class="perm-group" data-group="{{ gi }}">
+        <div class="perm-group-head">
+          <span class="caret">▾</span>
+          <input type="checkbox" class="group-check" data-group="{{ gi }}" aria-label="全选分组">
+          <span>{{ gname }}</span>
+        </div>
+        <div class="perm-items">
+          {% for p in items %}
+          <label class="perm-item {% if p[0] == 'admin' %}super{% endif %}">
+            <input type="checkbox" class="perm-check" value="{{ p[0] }}" data-group="{{ gi }}" {% if p[0] == 'admin' %}data-super="1"{% endif %}>
+            <span class="nm">{{ p[1] }}</span>
+            <span class="code">{{ p[0] }}</span>
+            <span class="desc">{{ p[2] }}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <div class="perm-actions">
+      <button class="btn btn-sm btn-primary" id="saveBtn2">保存变更</button>
+      <button class="btn btn-sm btn-outline-danger" id="deleteBtn">删除当前角色</button>
+      <span class="role-meta">提示：勾选「系统管理」即拥有全部权限；修改后点击保存变更生效。</span>
+    </div>
+  </div>
+</div>
+
+<!-- 新增角色（内联展开，无需 Bootstrap JS） -->
+<div class="card mt-3" id="newRolePanel" style="display:none">
+  <div class="card-header">新增角色</div>
+  <div class="card-body"><form method="post" action="/admin/roles" class="row g-2">
+    <div class="col-md-3"><label class="form-label small">角色名称</label>
+      <input name="name" class="form-control form-control-sm" required></div>
+    <div class="col-md-3"><label class="form-label small">描述</label>
+      <input name="description" class="form-control form-control-sm"></div>
+    <div class="col-md-4"><label class="form-label small">初始权限（可建后在树中细调）</label>
+      <div class="ms-1">
+        {% for p in perm_groups[0][1] %}
+        <label class="form-check form-check-inline small">
+          <input class="form-check-input" type="checkbox" name="permissions" value="{{ p[0] }}" {% if p[0] == 'dashboard' %}checked{% endif %}>
+          {{ p[1] }}</label>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="col-md-2 d-flex align-items-end"><button class="btn btn-sm btn-primary">创建角色</button></div>
+  </form></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  const roles = [{% for r in roles %}{"description": {{ (r.description or '')|tojson }}, "id": {{ r.id }}, "name": {{ r.name|tojson }}, "permissions": {{ (r.permissions or '')|tojson }}}{% if not loop.last %},{% endif %}{% endfor %}];
+  const roleById = {};
+  roles.forEach(r => roleById[r.id] = r);
+
+  const sel = document.getElementById('roleSelect');
+  const desc = document.getElementById('roleDesc');
+  const meta = document.getElementById('roleMeta');
+  const selectAll = document.getElementById('selectAll');
+  const groupChecks = [...document.querySelectorAll('.group-check')];
+  const permChecks = [...document.querySelectorAll('.perm-check')];
+  const tree = document.getElementById('permTree');
+
+  function setPerms(csv){
+    const set = new Set((csv || '').split(',').map(s => s.trim()).filter(Boolean));
+    const isAdmin = set.has('admin');
+    permChecks.forEach(c => {
+      c.checked = isAdmin || set.has(c.value);
+    });
+    syncGroups();
+  }
+
+  function currentPerms(){
+    return permChecks.filter(c => c.checked).map(c => c.value);
+  }
+
+  function syncGroups(){
+    groupChecks.forEach(g => {
+      const items = permChecks.filter(c => c.dataset.group === g.dataset.group);
+      g.checked = items.length > 0 && items.every(c => c.checked);
+      g.indeterminate = items.some(c => c.checked) && !g.checked;
+    });
+    const superChecked = permChecks.some(c => c.dataset.super && c.checked);
+    selectAll.checked = superChecked || permChecks.every(c => c.checked);
+    selectAll.indeterminate = !selectAll.checked && permChecks.some(c => c.checked);
+  }
+
+  function loadRole(id){
+    const r = roleById[id];
+    if(!r) return;
+    desc.value = r.description || '';
+    meta.textContent = '当前权限码：' + (r.permissions || '（无）');
+    setPerms(r.permissions);
+  }
+
+  sel.addEventListener('change', () => loadRole(sel.value));
+
+  selectAll.addEventListener('change', () => {
+    permChecks.forEach(c => c.checked = selectAll.checked);
+    syncGroups();
+  });
+
+  groupChecks.forEach(g => g.addEventListener('change', () => {
+    permChecks.filter(c => c.dataset.group === g.dataset.group)
+              .forEach(c => c.checked = g.checked);
+    syncGroups();
+  }));
+
+  permChecks.forEach(c => c.addEventListener('change', syncGroups));
+
+  tree.querySelectorAll('.perm-group-head').forEach(h => {
+    h.addEventListener('click', e => {
+      if(e.target.tagName === 'INPUT') return;
+      h.parentElement.classList.toggle('collapsed');
+    });
+  });
+
+  function save(){
+    const perms = currentPerms();
+    if(!perms.length){ alert('请至少勾选一项权限'); return; }
+    const fd = new FormData();
+    perms.forEach(p => fd.append('permissions', p));
+    fd.append('description', desc.value.trim());
+    fetch('/admin/role/0'.replace(/0$/, sel.value), {
+      method:'POST', body:fd
+    }).then(r => { if(r.ok) location.reload(); else alert('保存失败'); });
+  }
+  document.getElementById('saveBtn').addEventListener('click', save);
+  document.getElementById('saveBtn2').addEventListener('click', save);
+
+  document.getElementById('deleteBtn').addEventListener('click', () => {
+    const r = roleById[sel.value];
+    if(!confirm('确定删除角色「' + (r ? r.name : '') + '」？')) return;
+    const fd = new FormData();
+    fetch('/admin/role/0/delete'.replace(/0$/, sel.value), {
+      method:'POST', body:fd
+    }).then(r => { if(r.ok) location.reload(); else alert('删除失败'); });
+  });
+
+  if(sel.value) loadRole(sel.value);
+
+  document.getElementById('newRoleToggle').addEventListener('click', () => {
+    const p = document.getElementById('newRolePanel');
+    p.style.display = p.style.display === 'none' ? 'block' : 'none';
+  });
+})();
+</script>
+{% endblock %}

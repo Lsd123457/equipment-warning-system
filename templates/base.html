@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}安灯看板{% endblock %} - 停机分析与安灯管理</title>
+<link href="/static/css/bootstrap.min.css" rel="stylesheet">
+<script src="/static/js/echarts/echarts.min.js"></script>
+<style>
+  body{background:#f4f6f9;font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;margin:0}
+  .sidebar{position:fixed;left:0;top:0;bottom:0;width:220px;background:#1f2d3d;color:#c8d3e0;overflow-y:auto}
+  .sidebar .brand{padding:20px 18px;font-size:19px;font-weight:700;color:#fff;border-bottom:1px solid #33445a}
+  .sidebar .brand img{display:block;height:26px;width:auto;margin-bottom:6px}
+  .sidebar .brand small{display:block;font-size:11px;font-weight:400;color:#8fa3bb;margin-top:3px}
+  .nav-link{color:#c8d3e0;padding:11px 20px;display:block;text-decoration:none;font-size:14px}
+  .nav-link:hover,.nav-link.active{background:#2b3d52;color:#fff}
+  .nav-sep{padding:10px 20px;font-size:11px;color:#70849c;letter-spacing:1px}
+  .nav-badge{float:right;min-width:20px;padding:1px 6px;border-radius:10px;background:#e53e3e;color:#fff;font-size:11px;font-weight:700;text-align:center;line-height:17px}
+  .head-badge{display:inline-block;margin-left:8px;padding:2px 9px;border-radius:12px;background:#e53e3e;color:#fff;font-size:12px;font-weight:600}
+  .head-badge.zero{background:#a0aec0}
+  .main{margin-left:220px;padding:22px 26px;min-height:100vh}
+  .topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+  .topbar h4{margin:0;font-weight:600}
+  .card{border:0;border-radius:10px;box-shadow:0 1px 6px rgba(0,0,0,.06);background:#fff;margin-bottom:18px}
+  .card-header{background:#fff;border-bottom:1px solid #eef0f3;font-weight:600;font-size:14px;padding:12px 16px}
+  .kpi{text-align:center;padding:18px 10px}
+  .kpi .num{font-size:30px;font-weight:700;color:#2b6cb0}
+  .kpi .lbl{font-size:13px;color:#718096;margin-top:4px}
+  a.card.kpi{display:block;text-decoration:none;transition:transform .12s,box-shadow .12s}
+  a.card.kpi:hover{transform:translateY(-2px);box-shadow:0 6px 18px rgba(0,0,0,.12)}
+  a.card.kpi .lbl:after{content:' ›';color:#a0aec0}
+  a.card.kpi:hover .lbl{color:#2b6cb0}
+  .badge-danger{background:#e53e3e}.badge-warn{background:#dd6b20}
+  .badge-attributed{background:#dd6b20}.badge-improved{background:#3182ce}.badge-pending{background:#e53e3e}
+  table{font-size:13px}th{background:#f7f9fb;color:#4a5568;font-weight:600}
+  .btn-sm{padding:3px 9px;font-size:12px}
+  .flash{padding:10px 14px;border-radius:6px;margin-bottom:14px;background:#ebf8ff;color:#2b6cb0}
+  .flash-err{background:#fff5f5;color:#c53030}
+  .flash-ok{background:#f0fff4;color:#2f855a}
+  @media(max-width:800px){.sidebar{display:none}.main{margin-left:0}}
+  {% block style %}{% endblock %}
+</style>
+</head>
+<body>
+
+<div class="sidebar">
+  <div class="brand"><img src="/static/brand/logo-white.svg" alt="DEMO HRMS"><small>停机分析 · 安灯管理</small></div>
+  {% if can('dashboard') %}<a class="nav-link" href="/dashboard">📊 安灯看板</a>{% endif %}
+  {% if can('screen:view') %}<a class="nav-link" href="/screen-dashboard">🖥 数据大屏</a>{% endif %}
+  {% if can('oee:view') %}<a class="nav-link" href="/oee-dashboard">📈 OEE 数据看板</a>{% endif %}
+  {% if can('downtime:view') %}<a class="nav-link" href="/downtime">⏱ 停机记录</a>{% endif %}
+  {% if can('report:view') %}<a class="nav-link" href="/report">📋 查询报表</a>{% endif %}
+  {% if can('dashboard') or can('andon:handle') %}<a class="nav-link" href="/andon">🚨 安灯工单</a>{% endif %}
+  {% if can('data:import') or can('data:raw') or can('data:clean') %}
+  <div class="nav-sep">数据</div>
+  {% if can('data:import') %}<a class="nav-link" href="/data/import">⬆ 文件导入</a>{% endif %}
+  {% if can('data:raw') %}<a class="nav-link" href="/data/raw">🗂 原始流水</a>{% endif %}
+  {% if can('data:clean') %}<a class="nav-link" href="/data/clean">🧹 清洗同步</a>{% endif %}
+  {% endif %}
+  {% if can('admin') %}
+  <div class="nav-sep">系统管理</div>
+  <a class="nav-link" href="/admin">⚙ 管理后台</a>
+  <a class="nav-link" href="/admin/stations">📍 站点与阈值</a>
+  <a class="nav-link" href="/admin/prod-plan">📅 生产计划</a>
+  <a class="nav-link" href="/admin/devices">🔧 设备台账</a>
+  <a class="nav-link" href="/admin/call-types">📣 呼叫类型</a>
+  <a class="nav-link" href="/admin/org">🏢 组织架构</a>
+  <a class="nav-link" href="/admin/users">👥 用户管理</a>
+  <a class="nav-link" href="/admin/config">🔧 系统配置</a>
+  <a class="nav-link" href="/admin/notify-test">📨 通知测试</a>
+  {% endif %}
+</div>
+
+<div class="main">
+  <div class="topbar">
+    <h4>{% block heading %}{% endblock %}</h4>
+    <div class="text-muted small">
+      {{ user.real_name or user.username }}
+      <a href="/m/" class="ms-3">📱 移动版</a>
+      <a href="/logout" class="ms-3">退出</a>
+    </div>
+  </div>
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for cat, m in messages %}
+  <div class="flash {% if cat == 'err' %}flash-err{% elif cat == 'ok' %}flash-ok{% endif %}">{{ m }}</div>
+    {% endfor %}
+  {% endwith %}
+{% block content %}{% endblock %}
+</div>
+{% block scripts %}{% endblock %}
+</body>
+</html>

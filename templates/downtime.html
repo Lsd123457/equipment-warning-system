@@ -1,0 +1,133 @@
+{% extends 'base.html' %}
+{% block title %}停机记录{% endblock %}
+{% block heading %}停机记录管理{% endblock %}
+{% block content %}
+<div class="card"><div class="card-body">
+  <form class="row g-2 align-items-end" method="get" id="filterForm">
+    <input type="hidden" name="all" id="rangeAll" value="{{ all_flag }}">
+    <div class="col-md-2">
+      <label class="form-label small">开始日期</label>
+      <input type="date" name="start_date" value="{{ start }}" onchange="document.getElementById('rangeAll').value=''" class="form-control form-control-sm">
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small">结束日期</label>
+      <input type="date" name="end_date" value="{{ end }}" onchange="document.getElementById('rangeAll').value=''" class="form-control form-control-sm">
+    </div>
+    <div class="col-md-2"><label class="form-label small">站点</label>
+      <select name="station" class="form-select form-select-sm"><option value="">全部</option>
+      {% for s in stations %}<option value="{{ s.code }}" {% if station == s.code %}selected{% endif %}>{{ s.code }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><label class="form-label small">状态</label>
+      <select name="status" class="form-select form-select-sm"><option value="">全部</option>
+      {% for k, v in SLICE_STATUS.items() %}<option value="{{ k }}" {% if status == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><label class="form-label small">来源</label>
+      <select name="source" class="form-select form-select-sm"><option value="">全部</option>
+      {% for k, v in SOURCE_LABEL.items() %}<option value="{{ k }}" {% if source == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+    <div class="col-md-3"><label class="form-label small">原因</label><input name="reason" value="{{ reason }}" class="form-control form-control-sm" placeholder="模糊匹配"></div>
+    <div class="col-md-2"><label class="form-label small">层级</label>
+      <select name="leaf" class="form-select form-select-sm"><option value="">全部（含子切片）</option>
+        <option value="1" {% if leaf == '1' %}selected{% endif %}>仅原始切片</option></select></div>
+    <div class="col-md-3"><button class="btn btn-primary btn-sm">筛选</button>
+      <a href="/downtime" class="btn btn-secondary btn-sm">重置</a>
+    </div>
+    <div class="col-md-12">
+<div class="small mt-1">
+  <span class="text-muted">时间范围：</span>
+  {% if label %}<span class="badge bg-info text-dark">{{ label }}</span>{% endif %}
+  <a href="{{ range_links.today }}" class="ms-2" title="仅今天">今日</a>
+  <a href="{{ range_links.d7 }}" class="ms-2" title="仅最近7天">近7天</a>
+  <a href="{{ range_links.d30 }}" class="ms-2">近30天</a>
+  <a href="{{ range_links.all }}" class="ms-2" title="不限时间，可能较慢">全部</a>
+</div>
+</div>
+  </form>
+</div></div>
+
+<div class="card"><div class="card-header d-flex justify-content-between align-items-center">
+  <span>① 导入后自动判定</span>
+  <span>{% if auto_on %}<span class="badge bg-success">已开启</span>{% else %}<span class="badge bg-secondary">已关闭</span>{% endif %}</span>
+</div><div class="card-body">
+  <p class="small mb-2">
+    <b>状态</b>：文件导入 / 清洗同步产生新流水后，自动对新流水涉及的站点与时段判定停机
+    　<b>上次自动判定</b>：{{ last_auto or '-' }}
+  </p>
+  {% if auto_on %}
+  <form method="post" action="/downtime/auto-analyze-toggle" class="d-inline">
+    <button name="enabled" value="0" class="btn btn-sm btn-outline-danger" onclick="return confirm('关闭后导入新流水不再自动产生停机记录，确认关闭？')">⏸ 关闭自动判定</button>
+  </form>
+  {% else %}
+  <form method="post" action="/downtime/auto-analyze-toggle" class="d-inline">
+    <button name="enabled" value="1" class="btn btn-sm btn-outline-success" onclick="return confirm('开启后导入新流水将自动判定停机，确认开启？')">▶ 开启自动判定</button>
+  </form>
+  {% endif %}
+  <span class="text-muted small ms-2">开启时以开启时刻为基准，仅判定之后新导入的流水；此前数据请用下方范围重判。</span>
+</div></div>
+
+<div class="card"><div class="card-header d-flex justify-content-between align-items-center">
+  <span>② 新停机记录企微通知</span>
+  <span>{% if notify_on %}<span class="badge bg-success">已开启</span>{% else %}<span class="badge bg-secondary">已关闭</span>{% endif %}</span>
+</div><div class="card-body">
+  <p class="small mb-2">
+    <b>状态</b>：数据清洗 / 导入产生新停机记录后，自动企微通知站点负责人去归因填报
+  </p>
+  {% if notify_on %}
+  <form method="post" action="/downtime/notify-toggle" class="d-inline">
+    <button name="enabled" value="0" class="btn btn-sm btn-outline-danger" onclick="return confirm('关闭后新停机记录不再推送企微通知，确认关闭？')">⏸ 关闭通知</button>
+  </form>
+  {% else %}
+  <form method="post" action="/downtime/notify-toggle" class="d-inline">
+    <button name="enabled" value="1" class="btn btn-sm btn-outline-success" onclick="return confirm('开启后新停机记录将推送企微通知（本地仅记录通知日志），确认开启？')">▶ 开启通知</button>
+  </form>
+  {% endif %}
+  <span class="text-muted small ms-2">通知对象取站点负责人（企业微信账号），未配置负责人时用兜底通知人；同一条记录只推送一次，可在列表中手动补发。</span>
+</div></div>
+
+<div class="card"><div class="card-header">③ 按范围重新判定停机</div><div class="card-body">
+  <form method="post" action="/downtime/reanalyze" class="row g-2 align-items-end">
+    <div class="col-md-3">
+      <label class="form-label small mb-1">站点（留空=全部启用站点）</label>
+      <select name="station" class="form-select form-select-sm">
+        <option value="">全部站点</option>
+        {% for s in stations %}<option value="{{ s.code }}">{{ s.code }} · {{ s.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small mb-1">开始时间（必填）</label>
+      <input type="datetime-local" name="time_from" class="form-control form-control-sm" required>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small mb-1">结束时间（必填）</label>
+      <input type="datetime-local" name="time_to" class="form-control form-control-sm" required>
+    </div>
+    <div class="col-md-3">
+      <button class="btn btn-sm btn-outline-primary">🔍 仅重判该范围</button>
+    </div>
+  </form>
+  <p class="text-muted small mb-0 mt-2">只分析所选时间段内的过站流水（自动带入区间前一条流水以正确识别边界停机），不会改动范围外的历史停机记录；相同阈值版本重复判定不会生成重复切片。</p>
+</div></div>
+
+<div class="card"><div class="card-header d-flex justify-content-between align-items-center">
+  <span>④ 停机切片列表（按开始时间倒序）</span>
+</div>
+<table class="table table-hover mb-0"><thead><tr>
+  <th>切片ID</th><th>层级</th><th>站点</th><th>开始</th><th>结束</th><th>时长(分)</th><th>来源</th><th>原因</th><th>状态</th><th>操作</th>
+</tr></thead><tbody>
+{% for d in rows %}
+  <tr>
+    <td><small>{{ d.slice_code }}</small></td>
+    <td>{% if d.parent_id %}<span class="badge bg-info">子切片</span>{% else %}<span class="badge bg-light text-dark">原始</span>{% endif %}</td>
+    <td>{{ d.station_code }}</td>
+    <td>{{ d.start_time[5:19] if d.start_time else '-' }}</td>
+    <td>{{ d.end_time[5:19] if d.end_time else '-' }}</td>
+    <td>{{ d.duration_min|min1 }}</td>
+    <td>{{ SOURCE_LABEL.get(d.source, d.source) }}</td><td>{{ d.reason or '-' }}</td>
+    <td><span class="badge {{ SLICE_STATUS_BADGE.get(d.status, 'bg-secondary') }}">{{ SLICE_STATUS.get(d.status, d.status) }}</span></td>
+    <td><a href="/downtime/{{ d.id }}" class="btn btn-sm btn-outline-primary">详情</a>
+      <form method="post" action="/downtime/{{ d.id }}/notify" class="d-inline" onsubmit="return confirm('向该站点负责人补发企微通知？')"><button class="btn btn-sm btn-outline-secondary">📢 补发通知</button></form></td>
+  </tr>
+{% else %}
+  <tr><td colspan="10" class="text-center text-muted py-4">当前筛选条件下暂无停机切片</td></tr>
+{% endfor %}
+</tbody></table>
+{% include '_pager.html' %}
+</div>
+{% endblock %}

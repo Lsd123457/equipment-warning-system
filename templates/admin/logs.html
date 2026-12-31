@@ -1,0 +1,10 @@
+{% extends 'base.html' %}
+{% block title %}操作审计日志{% endblock %}
+{% block heading %}操作审计日志{% endblock %}
+{% block content %}
+<div class="card"><table class="table table-sm table-hover mb-0"><thead><tr><th>时间</th><th>用户</th><th>操作</th><th>对象</th><th>详情</th><th>IP</th></tr></thead><tbody>
+{% for r in rows %}<tr><td>{{ r.created_at }}</td><td>{{ r.username }}</td>
+<td>{{ r.action }}</td><td>{{ r.target }}</td><td class="small">{{ r.detail }}</td><td>{{ r.ip }}</td></tr>
+{% else %}<tr><td colspan="6" class="text-center text-muted">暂无日志</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

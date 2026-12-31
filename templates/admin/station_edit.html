@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+{% block title %}编辑站点{% endblock %}
+{% block heading %}编辑站点 {{ s.code }}{% endblock %}
+{% block content %}
+<div class="row"><div class="col-md-6">
+<div class="card"><div class="card-header">站点与阈值</div><div class="card-body">
+<p class="text-muted small">修改阈值后版本号自动 +1，历史停机记录保留，新判定使用新版本，避免重复。</p>
+<form method="post">
+  <div class="mb-2"><label class="form-label small">站点名称</label><input name="name" value="{{ s.name }}" class="form-control form-control-sm"></div>
+  <div class="mb-2"><label class="form-label small">所属产线</label><select name="line_id" class="form-select form-select-sm"><option value="">无</option>
+    {% for l in lines %}<option value="{{ l.id }}" {% if s.line_id == l.id %}selected{% endif %}>{{ l.name }}</option>{% endfor %}</select></div>
+  <div class="mb-2"><label class="form-label small">负责人（关联用户，用于安灯逐级升级）</label>
+    <select name="owner_user_id" class="form-select form-select-sm"><option value="">不指定</option>
+    {% for u in users %}<option value="{{ u.id }}" {% if s.owner_user_id == u.id %}selected{% endif %}>{{ u.real_name }}（{{ u.username }}） - {{ u.dept }}</option>{% endfor %}</select>
+    <div class="form-text small">安灯超时通知将按此人沿「直属上级」链自动升级；用文本填写的旧负责人仅作展示兜底。</div>
+  </div>
+  <div class="mb-2"><label class="form-label small">负责人文本（兼容旧数据）</label><input name="owner" value="{{ s.owner }}" class="form-control form-control-sm"></div>
+  <div class="mb-2"><label class="form-label small">过站间隔阈值(秒)</label><input type="number" name="threshold_sec" value="{{ s.threshold_sec }}" class="form-control form-control-sm"></div>
+  <div class="mb-2"><label class="form-label small">最小停机时长(秒)</label><input type="number" name="min_downtime_sec" value="{{ s.min_downtime_sec }}" class="form-control form-control-sm"></div>
+  <div class="mb-2"><label class="form-label small">变更说明</label><input name="note" class="form-control form-control-sm"></div>
+  <div class="form-check mb-2 small"><input class="form-check-input" type="checkbox" name="auto_detect" id="ad" {% if s.auto_detect %}checked{% endif %}><label class="form-check-label" for="ad">启用自动判定</label></div>
+  <div class="form-check mb-3 small"><input class="form-check-input" type="checkbox" name="active" id="ac" {% if s.active %}checked{% endif %}><label class="form-check-label" for="ac">启用站点</label></div>
+  <button class="btn btn-sm btn-primary">保存</button>
+</form>
+</div></div>
+</div><div class="col-md-6">
+<div class="card"><div class="card-header">阈值变更历史（当前 {{ s.version }}）</div><div class="card-body" style="max-height:400px;overflow:auto">
+{% for h in hist %}
+<div class="small border-bottom py-1">
+  <b>{{ h.version }}</b> 阈值{{ h.threshold_sec }}s / 最小{{ h.min_downtime_sec }}s{% if h.note %} · {{ h.note }}{% endif %}
+  <span class="text-muted">— {{ h.username }} {{ (h.created_at or '')[5:16] }} </span>
+</div>
+{% else %}
+<p class="text-muted small mb-0">暂无阈值变更历史</p>
+{% endfor %}
+</div></div>
+</div></div>
+{% endblock %}

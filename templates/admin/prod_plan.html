@@ -1,0 +1,250 @@
+{% extends 'base.html' %}
+{% block title %}生产计划排版 - 班次模板与站点日历{% endblock %}
+{% block heading %}生产计划排版 - 班次模板与站点日历{% endblock %}
+{% block style %}
+.cal-wrap{overflow-x:auto;max-width:100%;border:1px solid #dee2e6;border-radius:6px;background:#fff}
+.cal-grid{border-collapse:separate;border-spacing:0;font-size:11px;min-width:100%}
+.cal-grid th,.cal-grid td{border-right:1px solid #e9ecef;border-bottom:1px solid #e9ecef;padding:4px 5px;text-align:center;white-space:nowrap}
+.cal-grid thead th{position:sticky;top:0;background:#f8f9fa;z-index:2;font-weight:600;color:#495057}
+.cal-grid th.line-col{position:sticky;left:0;background:#f8f9fa;z-index:3;text-align:left;min-width:120px}
+.cal-grid td.line-col{position:sticky;left:0;background:#fff;z-index:1;text-align:left;font-weight:600}
+.cal-grid .cell-btn{display:block;width:100%;border:0;border-radius:3px;padding:4px 3px;font-size:10px;cursor:pointer;line-height:1.2}
+.cal-grid .cell-btn:hover{filter:brightness(.94);outline:1px solid #adb5bd}
+.cal-grid .weekend{background:#f1f3f5}
+.cal-grid .today{outline:2px solid #0d6efd;outline-offset:-2px}
+.legend-dot{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:middle}
+.section-title{font-size:14px;font-weight:600;margin:0;padding:8px 12px;background:#f8f9fa;border-bottom:1px solid #dee2e6}
+.modal-mask{display:none;position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.45);z-index:1050;align-items:flex-start;justify-content:center;padding-top:80px}
+.modal-mask.show{display:flex}
+.modal-box{background:#fff;border-radius:8px;width:440px;max-width:94vw;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.modal-box .m-head{padding:10px 14px;border-bottom:1px solid #eef0f3;display:flex;justify-content:space-between;align-items:center;font-weight:600}
+.modal-box .m-body{padding:12px 14px}
+.modal-box .m-foot{padding:10px 14px;border-top:1px solid #eef0f3;text-align:right}
+{% endblock %}
+{% block content %}
+<div class="d-flex align-items-center gap-2 mb-2">
+  <a class="btn btn-sm btn-outline-secondary" href="/admin/prod-plan?year={{ prev[0] }}&month={{ prev[1] }}">‹ 上月</a>
+  <b>{{ '%04d-%02d' % (year, month) }}</b>
+  <a class="btn btn-sm btn-outline-secondary" href="/admin/prod-plan?year={{ next[0] }}&month={{ next[1] }}">下月 ›</a>
+  <a class="btn btn-sm btn-outline-primary" href="/admin/prod-plan">本月</a>
+  <form method="post" class="ms-auto">
+    <input type="hidden" name="action" value="enabled">
+    <input type="hidden" name="on" value="{{ '0' if plan_on else '1' }}">
+    <input type="hidden" name="year" value="{{ year }}"><input type="hidden" name="month" value="{{ month }}">
+    <button class="btn btn-sm btn-outline-secondary">{{ '停用生产计划约束' if plan_on else '启用生产计划约束' }}</button>
+  </form>
+</div>
+
+<div class="card mb-3">
+  <div class="section-title">站点排班日历 · 点击格子修改当天班次</div>
+  <div class="cal-wrap">
+    <table class="cal-grid">
+      <thead><tr>
+        <th class="line-col">站点</th>
+        {% for d in days %}
+        <th class="{% if d.weekend %}weekend{% endif %} {% if d.today %}today{% endif %}">{{ d.day }}<br><span class="text-muted">{{ d.wk }}</span></th>
+        {% endfor %}
+      </tr></thead>
+      <tbody>
+      {% for row in rows %}
+        <tr>
+          <td class="line-col">{{ row.code }}</td>
+          {% for c in row.cells %}
+          {% set d = days[loop.index0] %}
+          <td class="{% if d.weekend %}weekend{% endif %} {% if d.today %}today{% endif %}">
+            <button type="button" class="cell-btn" style="background:{{ c.color }}"
+                    data-line="{{ row.code }}" data-date="{{ d.date }}" data-code="{{ c.code }}" onclick="openCell(this)">{{ c.label }}</button>
+          </td>
+          {% endfor %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="card-body py-2 small text-muted">
+    {% for l in legend %}<span class="me-3"><span class="legend-dot" style="background:{{ l.color }}"></span>{{ l.name }}</span>{% endfor %}
+    <span class="me-3"><span class="legend-dot" style="background:#f1f3f5"></span>休息 / 停产</span>
+  </div>
+</div>
+
+<div class="row">
+<div class="col-md-6">
+<div class="card mb-3">
+  <div class="section-title">集中班次模板</div>
+  <div class="card-body">
+    <table class="table table-sm mb-3"><thead><tr><th>编码</th><th>名称</th><th>时段</th><th>状态</th><th></th></tr></thead><tbody>
+    {% for t in tpls %}
+      <tr>
+        <td><code>{{ t.code }}</code></td>
+        <td>{{ t.name }}</td>
+        <td>{{ t.periods_txt }}</td>
+        <td>{{ '启用' if t.active else '停用' }}</td>
+        <td><button type="button" class="btn btn-sm btn-outline-primary py-0" onclick="fillTmpl('{{ t.code }}','{{ t.name|e }}','{{ t.color }}',{{ 1 if t.active else 0 }})">编辑</button>
+            <form method="post" class="d-inline" onsubmit="return confirm('删除模板 {{ t.code }}？');">
+              <input type="hidden" name="action" value="template_del"><input type="hidden" name="code" value="{{ t.code }}">
+              <input type="hidden" name="year" value="{{ year }}"><input type="hidden" name="month" value="{{ month }}">
+              <button class="btn btn-sm btn-outline-danger py-0">删</button></form></td>
+      </tr>
+    {% endfor %}
+    </tbody></table>
+    <form method="post" class="border-top pt-3">
+      <input type="hidden" name="action" value="template_save">
+      <input type="hidden" name="year" value="{{ year }}"><input type="hidden" name="month" value="{{ month }}">
+      <div class="row g-2">
+        <div class="col-4"><label class="form-label small">编码</label><input name="code" id="t_code" class="form-control form-control-sm" required placeholder="如 DAY_SHORT"></div>
+        <div class="col-8"><label class="form-label small">名称</label><input name="name" id="t_name" class="form-control form-control-sm" required placeholder="如 常白班 08:31-17:30"></div>
+      </div>
+      <label class="form-label small mt-2">时段（最多 4 段）</label>
+      {% for i in range(4) %}
+      <div class="row g-1 mb-1 align-items-center">
+        <div class="col-4"><input type="time" name="t_start_{{ i }}" id="ts{{ i }}" class="form-control form-control-sm"></div>
+        <div class="col-4"><input type="time" name="t_end_{{ i }}" id="te{{ i }}" class="form-control form-control-sm"></div>
+        <div class="col-4"><label class="form-check-label small"><input type="checkbox" class="form-check-input" name="t_off_{{ i }}" id="to{{ i }}" value="1"> 次日结束</label></div>
+      </div>
+      {% endfor %}
+      <div class="row g-2 mt-2">
+        <div class="col-5"><label class="form-label small">色块</label><input type="color" name="color" id="t_color" class="form-control form-control-sm" value="#e6f4ea"></div>
+        <div class="col-4"><div class="form-check mt-4"><input class="form-check-input" type="checkbox" name="active" id="t_active" checked><label class="form-check-label small" for="t_active">启用</label></div></div>
+        <div class="col-3"><button class="btn btn-sm btn-primary w-100 mt-4">保存模板</button></div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="section-title">站点循环规则（按周循环，支持生效日期分段）</div>
+  <div class="card-body">
+    <table class="table table-sm"><thead><tr><th>站点</th><th>生效日</th><th>周循环</th><th></th></tr></thead><tbody>
+    {% for r in rules %}
+      <tr><td>{{ r.station_code }}</td><td>{{ r.effective_from }}</td>
+      <td class="small">{{ r.wds|join(' / ') }}</td>
+      <td><form method="post" onsubmit="return confirm('删除该规则？');">
+        <input type="hidden" name="action" value="rule_del"><input type="hidden" name="rid" value="{{ r.id }}">
+        <input type="hidden" name="year" value="{{ year }}"><input type="hidden" name="month" value="{{ month }}">
+        <button class="btn btn-sm btn-outline-danger py-0">删</button></form></td></tr>
+    {% else %}
+      <tr><td colspan="4" class="text-muted text-center">暂无站点循环规则</td></tr>
+    {% endfor %}
+    </tbody></table>
+    <form method="post" class="border-top pt-3">
+      <input type="hidden" name="action" value="rule_save">
+      <input type="hidden" name="year" value="{{ year }}"><input type="hidden" name="month" value="{{ month }}">
+      <div class="row g-2">
+        <div class="col-6"><label class="form-label small">站点</label>
+          <select name="station_code" class="form-select form-select-sm" required>
+            <option value="">选择站点</option>
+            {% for s in stations %}<option value="{{ s.code }}">{{ s.code }} - {{ s.name }}</option>{% endfor %}
+          </select></div>
+        <div class="col-6"><label class="form-label small">规则生效日</label>
+          <input type="date" name="effective_from" class="form-control form-control-sm" value="{{ today }}" required></div>
+      </div>
+      <label class="form-label small mt-2">每周班次</label>
+      <div class="row g-1">
+      {% for i in range(7) %}
+        <div class="col-4"><label class="form-label small mb-0">{{ '一二三四五六日'[i] }}</label>
+          <select name="wd_{{ i }}" class="form-select form-select-sm">
+            <option value="OFF">休息</option>
+            {% for t in tpls %}<option value="{{ t.code }}">{{ t.code }} · {{ t.name }}</option>{% endfor %}
+          </select></div>
+      {% endfor %}
+      </div>
+      <div class="mt-2"><input name="rule_note" class="form-control form-control-sm" placeholder="备注（可选）"></div>
+      <button class="btn btn-sm btn-primary mt-2">保存规则</button>
+    </form>
+  </div>
+</div>
+</div>
+
+<div class="col-md-6">
+<div class="card mb-3">
+  <div class="section-title">设置某天例外（停产 / 换班 / 自定义时段）</div>
+  <div class="card-body">
+    <form method="post">
+      <input type="hidden" name="action" value="exception_save">
+      <input type="hidden" name="year" value="{{ year }}"><input type="hidden" name="month" value="{{ month }}">
+      <div class="row g-2">
+        <div class="col-6"><label class="form-label small">日期</label><input type="date" name="plan_date" class="form-control form-control-sm" value="{{ today }}" required></div>
+        <div class="col-6"><label class="form-label small">站点（留空=全厂）</label>
+          <select name="station_code" class="form-select form-select-sm"><option value="">全厂</option>
+          {% for s in stations %}<option value="{{ s.code }}">{{ s.code }} - {{ s.name }}</option>{% endfor %}</select></div>
+      </div>
+      <label class="form-label small mt-2">班次（选"自定义"则填下方时段，"停产"则留空）</label>
+      <select name="shift_code" class="form-select form-select-sm">
+        <option value="OFF">停产 / 休息</option>
+        <option value="">自定义时段</option>
+        {% for t in tpls %}<option value="{{ t.code }}">{{ t.code }} · {{ t.name }}</option>{% endfor %}
+      </select>
+      <label class="form-label small mt-2">自定义时段（仅"自定义"时填写，最多 4 段）</label>
+      {% for i in range(4) %}
+      <div class="row g-1 mb-1 align-items-center">
+        <div class="col-4"><input type="time" name="x_start_{{ i }}" class="form-control form-control-sm"></div>
+        <div class="col-4"><input type="time" name="x_end_{{ i }}" class="form-control form-control-sm"></div>
+        <div class="col-4"><label class="form-check-label small"><input type="checkbox" class="form-check-input" name="x_off_{{ i }}" value="1"> 次日结束</label></div>
+      </div>
+      {% endfor %}
+      <input name="note" class="form-control form-control-sm" placeholder="备注（可选）">
+      <button class="btn btn-sm btn-primary mt-2">保存例外</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="section-title">已配置例外（最近 200 条）</div>
+  <div class="card-body" style="max-height:420px;overflow-y:auto">
+    {% for e in exs %}
+    <div class="small border-bottom py-1"><b>{{ e.plan_date }}</b> · {{ e.station_code }} · {{ e.shift }}{% if e.note %} <span class="text-muted">— {{ e.note }}</span>{% endif %}</div>
+    {% else %}
+    <p class="text-muted small mb-0">暂无例外，全部按站点循环规则排班。</p>
+    {% endfor %}
+  </div>
+</div>
+</div>
+</div>
+
+<!-- 点击日历格子弹出的快速设置 -->
+<div class="modal-mask" id="cellModal">
+  <div class="modal-box">
+    <div class="m-head"><span>设置班次例外</span><button type="button" class="btn-close" onclick="closeCell()"></button></div>
+    <form method="post">
+      <input type="hidden" name="action" value="exception_save">
+      <input type="hidden" name="year" value="{{ year }}"><input type="hidden" name="month" value="{{ month }}">
+      <input type="hidden" name="plan_date" id="m_date">
+      <input type="hidden" name="station_code" id="m_line">
+      <div class="m-body">
+        <p class="small mb-2" id="m_hint"></p>
+        <label class="form-label small">选择班次</label>
+        <select name="shift_code" class="form-select form-select-sm" id="m_shift">
+          <option value="OFF">停产 / 休息</option>
+          {% for t in tpls %}<option value="{{ t.code }}">{{ t.code }} · {{ t.name }}</option>{% endfor %}
+        </select>
+        <div class="form-text small">保存后仅影响这一天该站点的自动停机判定；安灯停机不受影响。</div>
+      </div>
+      <div class="m-foot"><button type="button" class="btn btn-sm btn-secondary" onclick="closeCell()">取消</button>
+        <button class="btn btn-sm btn-primary">保存</button></div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function fillTmpl(code,name,color,active){
+  document.getElementById('t_code').value=code;
+  document.getElementById('t_name').value=name;
+  document.getElementById('t_color').value=color;
+  document.getElementById('t_active').checked=active===1||active==='1';
+  var tpls={{ tpls_json|safe }};
+  var t=tpls.find(function(x){return x.code===code;});
+  for(var i=0;i<4;i++){document.getElementById('ts'+i).value='';document.getElementById('te'+i).value='';document.getElementById('to'+i).checked=false;}
+  if(t){t.periods.forEach(function(p,i){if(i>3)return;document.getElementById('ts'+i).value=p[0];document.getElementById('te'+i).value=p[1];document.getElementById('to'+i).checked=p.length>2&&!!p[2];});}
+}
+function openCell(btn){
+  document.getElementById('m_date').value=btn.dataset.date;
+  document.getElementById('m_line').value=btn.dataset.line;
+  document.getElementById('m_hint').textContent=btn.dataset.line+' · '+btn.dataset.date+' · 当前：'+btn.textContent.trim();
+  document.getElementById('m_shift').value=btn.dataset.code||'OFF';
+  document.getElementById('cellModal').classList.add('show');
+}
+function closeCell(){document.getElementById('cellModal').classList.remove('show');}
+document.getElementById('cellModal').addEventListener('click',function(e){if(e.target===this)closeCell();});
+</script>
+{% endblock %}

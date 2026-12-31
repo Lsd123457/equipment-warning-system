@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block title %}站点与判定阈值{% endblock %}
+{% block heading %}站点与判定阈值{% endblock %}
+{% block content %}
+<div class="row"><div class="col-md-4">
+<div class="card"><div class="card-header">新增站点</div><div class="card-body">
+<form method="post">
+  <div class="mb-2"><label class="form-label small">站点编码</label><input name="code" class="form-control form-control-sm" required></div>
+  <div class="mb-2"><label class="form-label small">站点名称</label><input name="name" class="form-control form-control-sm" required></div>
+  <div class="mb-2"><label class="form-label small">所属产线</label><select name="line_id" class="form-select form-select-sm"><option value="">无</option>
+    {% for l in lines %}<option value="{{ l.id }}">{{ l.name }}</option>{% endfor %}</select></div>
+  <div class="mb-2"><label class="form-label small">负责人（关联用户，用于安灯逐级升级）</label>
+    <select name="owner_user_id" class="form-select form-select-sm"><option value="">不指定</option>
+    {% for u in users %}<option value="{{ u.id }}">{{ u.real_name }}（{{ u.username }}） - {{ u.dept }}</option>{% endfor %}</select>
+    <div class="form-text small">安灯超时将按此人沿「直属上级」链自动升级到领导。</div>
+  </div>
+  <div class="mb-2"><label class="form-label small">负责人文本（兼容旧数据）</label><input name="owner" class="form-control form-control-sm"></div>
+  <div class="mb-2"><label class="form-label small">过站间隔阈值(秒)</label><input type="number" name="threshold_sec" value="120" class="form-control form-control-sm"></div>
+  <div class="mb-2"><label class="form-label small">最小停机时长(秒)</label><input type="number" name="min_downtime_sec" value="30" class="form-control form-control-sm"></div>
+  <div class="form-check mb-2 small"><input class="form-check-input" type="checkbox" name="auto_detect" id="ad" checked><label class="form-check-label" for="ad">启用自动判定</label></div>
+  <button class="btn btn-sm btn-primary">新增站点</button>
+</form>
+</div></div>
+</div><div class="col-md-8">
+<div class="card"><div class="card-header">站点列表（点击编辑可修改阈值并自动升版本）</div>
+<table class="table table-sm mb-0"><thead><tr><th>编码</th><th>名称</th><th>产线</th><th>阈值</th><th>最小停机</th><th>版本</th><th>自动</th><th>操作</th></tr></thead><tbody>
+{% for s in rows %}
+<tr><td>{{ s.code }}</td><td>{{ s.name }}</td><td>{{ s.line_name or '-' }}</td>
+<td>{{ s.threshold_sec }}s</td><td>{{ s.min_downtime_sec }}s</td><td>{{ s.version }}</td>
+<td>{% if s.auto_detect %}✅{% else %}—{% endif %}</td>
+<td><a href="/admin/station/{{ s.id }}" class="btn btn-sm btn-outline-primary">编辑</a></td></tr>
+{% else %}
+<tr><td colspan="8" class="text-center text-muted">暂无站点</td></tr>
+{% endfor %}
+</tbody></table></div>
+</div></div>
+{% endblock %}

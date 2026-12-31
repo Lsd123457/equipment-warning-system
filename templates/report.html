@@ -1,0 +1,101 @@
+{% extends 'base.html' %}
+{% block title %}查询报表{% endblock %}
+{% block heading %}停机查询报表{% endblock %}
+{% block content %}
+<div class="card"><div class="card-body">
+<form method="get" class="row g-2 align-items-end" id="filterForm">
+  <input type="hidden" name="all" id="rangeAll" value="{{ f.all_flag }}">
+  <input type="hidden" name="reason" value="{{ f.reason }}">
+  <div class="col-md-2"><label class="form-label small">开始日期</label><input type="date" name="start_date" value="{{ f.start }}" onchange="document.getElementById('rangeAll').value=''" class="form-control form-control-sm"></div>
+  <div class="col-md-2"><label class="form-label small">结束日期</label><input type="date" name="end_date" value="{{ f.end }}" onchange="document.getElementById('rangeAll').value=''" class="form-control form-control-sm"></div>
+  <div class="col-md-2"><label class="form-label small">站点</label><select name="station" class="form-select form-select-sm"><option value="">全部</option>{% for s in stations %}<option value="{{ s.code }}" {% if f.station == s.code %}selected{% endif %}>{{ s.code }}</option>{% endfor %}</select></div>
+  <div class="col-md-2"><label class="form-label small">来源</label><select name="source" class="form-select form-select-sm"><option value="">全部</option>{% for k, v in SOURCE_LABEL.items() %}<option value="{{ k }}" {% if f.source == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+  <div class="col-md-2"><label class="form-label small">状态</label><select name="status" class="form-select form-select-sm"><option value="">全部</option>{% for k, v in SLICE_STATUS.items() %}<option value="{{ k }}" {% if f.status == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+  <div class="col-md-2"><label class="form-label small">料号</label><input name="product_code" value="{{ f.product_code }}" class="form-control form-control-sm"></div>
+  <div class="col-md-12 mt-2">
+    <button class="btn btn-sm btn-primary">查询</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="document.getElementById('saveModal').style.display='block'">保存当前方案</button>
+  </div>
+<div class="small mt-1">
+  <span class="text-muted">时间范围：</span>
+  {% if f.label %}<span class="badge bg-info text-dark">{{ f.label }}</span>{% endif %}
+  <a href="{{ range_links.today }}" class="ms-2" title="仅今天">今日</a>
+  <a href="{{ range_links.d7 }}" class="ms-2" title="仅最近7天">近7天</a>
+  <a href="{{ range_links.d30 }}" class="ms-2">近30天</a>
+  <a href="{{ range_links.all }}" class="ms-2" title="不限时间，可能较慢">全部</a>
+</div>
+</form>
+</div></div>
+
+{% if can('admin') %}
+<div class="card"><div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+  <span>查询结果（按开始时间倒序，已展开停机详情全部字段，附件请进详情页查看）</span>
+  <span><a href="/report/export?{{ export_qs }}" class="btn btn-sm btn-success">导出 Excel</a></span>
+</div>
+<div class="table-responsive" style="max-height:70vh;overflow:auto">
+<table class="table table-sm table-hover mb-0" style="white-space:nowrap"><thead class="sticky-top"><tr>
+  <th class="small">切片ID</th><th class="small">层级</th><th class="small">父切片ID</th><th class="small">子切片数</th><th class="small">站点</th><th class="small">线体</th><th class="small">料号</th><th class="small">归属日期</th><th class="small">开始时间</th><th class="small">结束时间</th><th class="small">停机分钟</th><th class="small">持续中</th><th class="small">判定来源</th><th class="small">阈值版本</th><th class="small">状态</th><th class="small">发起人</th><th class="small">设备处理人</th><th class="small">停机分类</th><th class="small">停机原因</th><th class="small">损失数量</th><th class="small">责任班组</th><th class="small">详细备注</th><th class="small">改善对策</th><th class="small">安灯单号</th><th class="small">来源流水ID</th>
+  <th class="small">操作</th>
+</tr></thead><tbody>
+{% for r in rows %}
+{% set ex = extra[r.id] %}
+<tr>
+  <td class="small" title="{{ r.slice_code }}">{{ r.slice_code }}</td><td class="small" title="{{ '原始' if not r.parent_id else '子' }}">{{ '原始' if not r.parent_id else '子' }}</td><td class="small" title="{{ ex.parent_code }}">{{ ex.parent_code or '-' }}</td><td class="small" title="{{ ex.child_cnt }}">{{ ex.child_cnt }}</td><td class="small" title="{{ r.station_code }}">{{ r.station_code }}</td><td class="small" title="{{ r.line_name }}">{{ r.line_name }}</td><td class="small" title="{{ ex.product_code }}">{{ ex.product_code or '-' }}</td><td class="small" title="{{ r.start_time[:10] }}">{{ r.start_time[:10] }}</td><td class="small" title="{{ r.start_time }}">{{ r.start_time }}</td><td class="small" title="{{ r.end_time }}">{{ r.end_time }}</td><td class="small" title="{{ r.duration_min }}">{{ r.duration_min }}</td><td class="small" title="">-</td><td class="small" title="{{ SOURCE_LABEL.get(r.source, r.source) }}">{{ SOURCE_LABEL.get(r.source, r.source) }}</td><td class="small" title="{{ r.threshold_version }}">{{ r.threshold_version or '-' }}</td><td class="small" title="{{ SLICE_STATUS.get(r.status, r.status) }}">{{ SLICE_STATUS.get(r.status, r.status) }}</td><td class="small" title="{{ r.initiator }}">{{ r.initiator or '-' }}</td><td class="small" title="{{ r.handler }}">{{ r.handler or '-' }}</td><td class="small" title="{{ (cats[r.category_id].big_class ~ ' / ' ~ cats[r.category_id].name) if r.category_id and r.category_id in cats else '' }}">{{ (cats[r.category_id].big_class ~ ' / ' ~ cats[r.category_id].name) if r.category_id and r.category_id in cats else '-' }}</td><td class="small" title="{{ r.reason }}">{{ r.reason or '-' }}</td><td class="small" title="{{ r.loss_qty }}">{{ r.loss_qty if r.loss_qty is not none else '-' }}</td><td class="small" title="{{ r.responsible_team }}">{{ r.responsible_team or '-' }}</td><td class="small" title="{{ r.remark }}">{{ r.remark or '-' }}</td><td class="small" title="{{ r.improvement }}">{{ r.improvement or '-' }}</td><td class="small" title="{{ ex.ticket_no }}">{{ ex.ticket_no or '-' }}</td><td class="small" title="{{ r.flow_ids }}">{{ r.flow_ids or '-' }}</td>
+  <td class="small"><a href="/downtime/{{ r.id }}">详情/附件</a></td>
+</tr>
+{% else %}
+<tr><td colspan="26" class="text-center text-muted py-4">当前筛选条件下暂无停机记录</td></tr>
+{% endfor %}
+</tbody></table>
+</div>
+{% include '_pager.html' %}
+</div>
+{% else %}
+<div class="card"><div class="card-header d-flex justify-content-between align-items-center">
+  <span>查询结果（按开始时间倒序）</span>
+  <a href="/report/export?{{ export_qs }}" class="btn btn-sm btn-success">导出 Excel</a>
+</div>
+<table class="table table-sm table-hover mb-0"><thead><tr><th>切片ID</th><th>层级</th><th>站点</th><th>料号</th><th>开始</th><th>结束</th><th>时长(分)</th><th>来源</th><th>原因</th><th>状态</th><th>详情</th></tr></thead><tbody>
+{% for r in rows %}
+{% set ex = extra[r.id] %}
+<tr>
+  <td><small>{{ r.slice_code }}</small></td>
+  <td>{{ '子' if r.parent_id else '原始' }}</td>
+  <td>{{ r.station_code }}</td><td>{{ ex.product_code or '-' }}</td>
+  <td>{{ r.start_time[5:16] }}</td><td>{{ r.end_time[5:16] }}</td>
+  <td>{{ r.duration_min|min1 }}</td><td>{{ SOURCE_LABEL.get(r.source, r.source) }}</td><td>{{ r.reason or '-' }}</td>
+  <td>{{ SLICE_STATUS.get(r.status, r.status) }}</td>
+  <td><a href="/downtime/{{ r.id }}">查看</a></td>
+</tr>
+{% else %}
+<tr><td colspan="11" class="text-center text-muted py-4">当前筛选条件下暂无停机记录</td></tr>
+{% endfor %}
+</tbody></table>
+{% include '_pager.html' %}
+</div>
+{% endif %}
+
+<div class="card"><div class="card-header">常用查询方案</div><div class="card-body small">
+{% for s in schemes %}
+  <div class="d-flex justify-content-between align-items-center border-bottom py-1">
+    <span><a href="/report?start_date={{ s.start_date }}&end_date={{ s.end_date }}&station={{ s.station }}&source={{ s.source }}&status={{ s.status }}&reason={{ s.reason }}&product_code={{ s.product_code }}{% if s.all_flag %}&all={{ s.all_flag }}{% endif %}">{{ s.name }}</a>
+      <span class="text-muted">（{{ s.created_by }} · {{ s.created_at }}）</span></span>
+    <form method="post" action="/report/scheme/{{ s.id }}/delete" class="d-inline" onsubmit="return confirm('删除该查询方案？')"><button class="btn btn-sm btn-outline-danger">删除</button></form>
+  </div>
+{% else %}
+<span class="text-muted">暂无保存的方案</span>
+{% endfor %}
+</div></div>
+
+<div id="saveModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1050">
+<div style="max-width:420px;margin:10vh auto;background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.3)">
+<form method="post" action="/report/save">
+<input type="hidden" name="start_date" value="{{ f.start }}"><input type="hidden" name="end_date" value="{{ f.end }}"><input type="hidden" name="all" value="{{ f.all_flag }}">
+<input type="hidden" name="station" value="{{ f.station }}"><input type="hidden" name="source" value="{{ f.source }}">
+<input type="hidden" name="status" value="{{ f.status }}"><input type="hidden" name="reason" value="{{ f.reason }}"><input type="hidden" name="product_code" value="{{ f.product_code }}">
+<div class="px-3 py-2 border-bottom"><b>保存查询方案</b></div>
+<div class="p-3"><label class="form-label">方案名称</label><input name="name" class="form-control" required></div>
+<div class="px-3 pb-3 text-end"><button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('saveModal').style.display='none'">取消</button> <button class="btn btn-primary btn-sm">保存</button></div>
+</form>
+</div></div>
+{% endblock %}

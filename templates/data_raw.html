@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+{% block title %}原始流水{% endblock %}
+{% block heading %}原始过站流水{% endblock %}
+{% block content %}
+<div class="card"><div class="card-body">
+<form method="get" class="row g-2 align-items-end" id="filterForm">
+  <input type="hidden" name="all" id="rangeAll" value="{{ all_flag }}">
+  <div class="col-md-2">
+    <label class="form-label small">开始日期</label>
+    <input type="date" name="start_date" value="{{ start }}" onchange="document.getElementById('rangeAll').value=''" class="form-control form-control-sm">
+  </div>
+  <div class="col-md-2">
+    <label class="form-label small">结束日期</label>
+    <input type="date" name="end_date" value="{{ end }}" onchange="document.getElementById('rangeAll').value=''" class="form-control form-control-sm">
+  </div>
+  <div class="col-md-2">
+    <select name="station" class="form-select form-select-sm"><option value="">全部站点</option>
+    {% for s in stations %}<option value="{{ s.code }}" {% if station == s.code %}selected{% endif %}>{{ s.code }}</option>{% endfor %}</select></div>
+  <div class="col-md-2"><button class="btn btn-sm btn-primary">筛选</button></div>
+  <div class="col-md-12">
+<div class="small mt-1">
+  <span class="text-muted">时间范围：</span>
+  {% if label %}<span class="badge bg-info text-dark">{{ label }}</span>{% endif %}
+  <a href="{{ range_links.today }}" class="ms-2" title="仅今天">今日</a>
+  <a href="{{ range_links.d7 }}" class="ms-2" title="仅最近7天">近7天</a>
+  <a href="{{ range_links.d30 }}" class="ms-2">近30天</a>
+  <a href="{{ range_links.all }}" class="ms-2" title="不限时间，可能较慢">全部</a>
+</div>
+</div>
+</form></div></div>
+<div class="card"><table class="table table-sm table-hover mb-0"><thead><tr><th>ID</th><th>站点</th><th>条码</th><th>过站时间</th><th>状态</th><th>设备</th><th>工单</th><th>工单启动ID</th><th>料号</th><th>来源</th></tr></thead><tbody>
+{% for r in rows %}
+<tr><td>{{ r.id }}</td><td>{{ r.station_code }}</td><td>{{ r.barcode }}</td>
+<td>{{ r.event_time }}</td><td>{{ r.status }}</td>
+<td>{{ r.device_no }}</td><td>{{ r.work_order or '-' }}</td><td>{{ r.work_order_start_id or '-' }}</td><td>{{ r.product_code or '-' }}</td><td>{{ r.source or '-' }}</td></tr>
+{% else %}
+<tr><td colspan="10" class="text-center text-muted py-4">当前筛选条件下暂无过站流水</td></tr>
+{% endfor %}
+</tbody></table>
+{% include '_pager.html' %}
+</div>
+{% endblock %}

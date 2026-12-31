@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OEE 可视化看板</title>
+<script src="/static/js/echarts/echarts.min.js"></script>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%;overflow:hidden}
+  body{
+    background:radial-gradient(ellipse at 50% 0%,#123a63 0%,#0b2340 45%,#061629 100%);
+    font-family:"Microsoft YaHei","PingFang SC",sans-serif;color:#dbe9f7;
+  }
+  .dash{height:100vh;display:flex;flex-direction:column;padding:10px 14px 12px;gap:10px}
+
+  /* 顶部标题栏 */
+  .head{display:flex;align-items:center;justify-content:space-between;min-height:44px;
+    border-bottom:1px solid rgba(80,150,220,.25);padding-bottom:8px}
+  .head .title{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:700;color:#eaf4ff;letter-spacing:1px}
+  .head .title .dot{width:9px;height:9px;border-radius:50%;background:#17c0ff;box-shadow:0 0 10px #17c0ff}
+  .head .center{display:flex;align-items:center;gap:14px;font-size:14px}
+  .head .center select{background:#0f2c4d;border:1px solid #2b6cb0;color:#eaf4ff;padding:5px 10px;border-radius:5px;font-size:13px;outline:none}
+  .run-tag{color:#3ddc97;font-size:13px;display:inline-flex;align-items:center;gap:5px}
+  .run-tag i{width:8px;height:8px;border-radius:50%;background:#3ddc97;box-shadow:0 0 8px #3ddc97;display:inline-block}
+  .run-tag.stop{color:#ff6b6b}.run-tag.stop i{background:#ff6b6b;box-shadow:0 0 8px #ff6b6b}
+  .head .right{display:flex;align-items:center;gap:16px;font-size:13px;color:#9fc0e0}
+  .head .right a{color:#9fc0e0;text-decoration:none;padding:4px 10px;border:1px solid rgba(120,170,220,.35);border-radius:5px}
+  .head .right a:hover{color:#fff;border-color:#17c0ff}
+
+  /* 通用卡片 */
+  .panel{background:linear-gradient(180deg,rgba(18,52,88,.75),rgba(9,30,56,.85));
+    border:1px solid rgba(64,130,200,.28);border-radius:8px;position:relative;overflow:hidden;
+    box-shadow:inset 0 0 30px rgba(20,80,150,.15)}
+  .panel .pt{position:absolute;top:8px;left:12px;font-size:13px;font-weight:600;color:#a9d4ff;z-index:2}
+  .panel .pt .unit{font-weight:400;color:#6f9ac7;font-size:11px;margin-left:6px}
+  .reserved{display:inline-block;font-size:10px;color:#f0b429;border:1px solid rgba(240,180,41,.5);
+    border-radius:3px;padding:0 4px;margin-left:6px;vertical-align:middle}
+
+  /* 第一行：KPI */
+  .row1{display:grid;grid-template-columns:1.15fr 1fr 1fr 1fr 1.35fr;gap:10px;height:26%}
+  .kpi-card{padding:30px 10px 8px;text-align:center}
+  .gauge-wrap{height:100%;width:100%}
+  .metric{display:flex;flex-direction:column;justify-content:center;height:100%;padding:26px 8px 8px}
+  .metric .val{font-size:34px;font-weight:700;line-height:1.1}
+  .metric .delta{font-size:12px;margin-top:6px}
+  .up{color:#3ddc97}.down{color:#ff6b6b}
+  .metric .sub{display:flex;justify-content:space-around;margin-top:14px;font-size:11px;color:#9fc0e0}
+  .metric .sub b{display:block;font-size:15px;color:#eaf4ff;margin-top:3px}
+  .prod-grid{padding:28px 14px 6px;display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;align-content:center;height:100%}
+  .prod-item{display:flex;align-items:center;gap:8px;font-size:12px;color:#a9c6e4}
+  .prod-item .ico{width:20px;height:20px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:12px;flex:none}
+  .prod-item .num{margin-left:auto;font-size:16px;font-weight:700;color:#eaf4ff}
+  .prod-item.full{grid-column:1/-1}
+  .ico.blue{background:rgba(23,192,255,.18);color:#17c0ff}
+  .ico.green{background:rgba(61,220,151,.18);color:#3ddc97}
+  .ico.purple{background:rgba(180,130,255,.18);color:#b482ff}
+  .ico.orange{background:rgba(255,150,60,.18);color:#ff963c}
+  .ico.red{background:rgba(255,107,107,.18);color:#ff6b6b}
+
+  /* 第二行 */
+  .row2{display:grid;grid-template-columns:1.6fr 1fr 1fr;gap:10px;height:33%}
+  .chart{width:100%;height:100%}
+
+  /* 第三行 */
+  .row3{display:grid;grid-template-columns:1.9fr 1fr 1.35fr;gap:10px;flex:1;min-height:0}
+  .tbl{position:absolute;inset:30px 8px 8px;overflow:auto}
+  table{width:100%;border-collapse:collapse;font-size:11px}
+  th{color:#7fb0e0;font-weight:600;text-align:center;padding:6px 4px;border-bottom:1px solid rgba(90,150,210,.25);position:sticky;top:0;background:#0d2a4a}
+  td{text-align:center;padding:6px 4px;border-bottom:1px dashed rgba(90,150,210,.12);color:#c9dff5}
+  tr:nth-child(even) td{background:rgba(255,255,255,.025)}
+  .dash-cell{color:#55791f}
+
+  /* TOP3 列表 */
+  .rank-list{position:absolute;inset:30px 12px 8px;display:flex;flex-direction:column;justify-content:center;gap:10px}
+  .rank-item{display:flex;align-items:center;gap:10px;font-size:12px}
+  .rank-no{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    font-size:12px;font-weight:700;color:#fff;flex:none;background:#ff6b6b}
+  .rank-no.n2{background:#ff963c}.rank-no.n3{background:#f0b429}
+  .rank-body{flex:1}
+  .rank-body .t{display:flex;justify-content:space-between;margin-bottom:4px}
+  .rank-body .t .pct{color:#9fc0e0;font-size:11px}
+  .bar{height:5px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden}
+  .bar>i{display:block;height:100%;background:linear-gradient(90deg,#17c0ff,#3ddc97);border-radius:3px}
+  .rank-item:nth-child(2) .bar>i{background:linear-gradient(90deg,#ff963c,#ffcf6b)}
+  .rank-item:nth-child(3) .bar>i{background:linear-gradient(90deg,#f0b429,#ffe08a)}
+  .empty{text-align:center;color:#6f9ac7;font-size:12px;padding:30px 0}
+
+  /* 报警列表 */
+  .alarm-list{position:absolute;inset:30px 12px 8px;overflow:auto}
+  .alarm{display:flex;align-items:center;gap:8px;font-size:11px;padding:5px 0;border-bottom:1px dashed rgba(90,150,210,.15)}
+  .alarm .lv{width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    font-size:10px;font-weight:700;color:#fff;flex:none;background:#ff6b6b}
+  .alarm .tm{color:#7fb0e0;width:38px;flex:none}
+  .alarm .tp{color:#ffb0b0;width:64px;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .alarm .ds{flex:1;color:#c9dff5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .alarm .st{font-size:10px;flex:none;color:#f0b429}
+
+  .foot{font-size:11px;color:#6f9ac7;text-align:center;min-height:16px}
+  .foot b{color:#9fc0e0;font-weight:400}
+  .loading{position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;
+    background:rgba(6,22,41,.9);color:#17c0ff;font-size:16px}
+</style>
+</head>
+<body>
+<div id="loading" class="loading">数据加载中…</div>
+<div class="dash">
+  <div class="head">
+    <div class="title"><span class="dot"></span>OEE 可视化看板</div>
+    <div class="center">
+      <span>产线：</span>
+      <select id="lineSel"></select>
+      <span id="runTag" class="run-tag"><i></i><span>运行中</span></span>
+    </div>
+    <div class="right">
+      <span id="clock"></span>
+      <a href="/dashboard">‹ 返回系统</a>
+    </div>
+  </div>
+
+  <!-- 第一行 KPI -->
+  <div class="row1">
+    <div class="panel kpi-card">
+      <div class="pt">OEE（当日）</div>
+      <div id="gaugeOee" class="gauge-wrap"></div>
+    </div>
+    <div class="panel kpi-card">
+      <div class="pt">可用率</div>
+      <div class="metric">
+        <div class="val" style="color:#17c0ff" id="availVal">—</div>
+        <div class="delta" id="availDelta">损失 <span id="downMin">—</span> 分钟</div>
+        <div class="sub"><div>计划时间<b id="planH">—</b></div><div>运行时间<b id="runH">—</b></div></div>
+      </div>
+    </div>
+    <div class="panel kpi-card">
+      <div class="pt">性能效率<span class="reserved">预留</span></div>
+      <div class="metric">
+        <div class="val" style="color:#ffd166" id="perfVal">—</div>
+        <div class="delta" style="color:#9fc0e0">待接入工单数据</div>
+        <div class="sub"><div>理想节拍<b id="idealCycle">—</b></div><div>实际节拍<b id="actualCycle">—</b></div></div>
+      </div>
+    </div>
+    <div class="panel kpi-card">
+      <div class="pt">质量率<span class="reserved">预留</span></div>
+      <div class="metric">
+        <div class="val" style="color:#b482ff" id="qualVal">—</div>
+        <div class="delta" style="color:#9fc0e0">待接入质量数据</div>
+        <div class="sub"><div>总产量<b id="qualTotal">—</b></div><div>良品数<b id="qualGood">—</b></div></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="pt">产量汇总<span class="reserved">预留</span></div>
+      <div class="prod-grid">
+        <div class="prod-item"><span class="ico blue">▤</span>计划产量<span class="num" id="planQty">—</span></div>
+        <div class="prod-item"><span class="ico green">✔</span>实际产量<span class="num" id="actualQty">—</span></div>
+        <div class="prod-item"><span class="ico purple">◈</span>良品数<span class="num" id="goodQty">—</span></div>
+        <div class="prod-item"><span class="ico orange">▲</span>不良数<span class="num" id="ngQty">—</span></div>
+        <div class="prod-item full"><span class="ico red">!</span>直通率<span class="num" id="yieldVal">—</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 第二行 -->
+  <div class="row2">
+    <div class="panel">
+      <div class="pt">OEE 趋势（当日）</div>
+      <div id="chartTrend" class="chart"></div>
+    </div>
+    <div class="panel">
+      <div class="pt">停机占比（当日）<span class="unit">合计 <span id="downTotal">0</span> min</span></div>
+      <div id="chartDown" class="chart"></div>
+    </div>
+    <div class="panel">
+      <div class="pt">停机原因 TOP3（当日）</div>
+      <div id="rankList" class="rank-list"></div>
+    </div>
+  </div>
+
+  <!-- 第三行 -->
+  <div class="row3">
+    <div class="panel">
+      <div class="pt">生产状态（当日）<span class="unit">产量列为预留字段</span></div>
+      <div class="tbl">
+        <table>
+          <thead><tr><th>时间段</th><th>计划产量(件)</th><th>实际产量(件)</th><th>良品率</th><th>OEE</th></tr></thead>
+          <tbody id="shiftBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="pt">设备状态</div>
+      <div id="chartDevice" class="chart"></div>
+    </div>
+    <div class="panel">
+      <div class="pt">异常报警（当日）<span class="unit">未闭环安灯</span></div>
+      <div id="alarmList" class="alarm-list"></div>
+    </div>
+  </div>
+
+  <div class="foot" id="footNote"></div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var DATA_URL = "/api/oee-data";
+  var REFRESH = 30000;
+  var charts = {};
+  var lineCode = "";
+
+  function init(id){
+    if(charts[id]) return charts[id];
+    var el=document.getElementById(id);
+    if(!el) return null;
+    charts[id]=echarts.init(el);
+    window.addEventListener('resize',function(){charts[id].resize();});
+    return charts[id];
+  }
+  function set(id,opt){var c=init(id);if(c)c.setOption(opt,true);}
+  function fmt(n){return (n===null||n===undefined||n==='—')?'—':n;}
+  function val(id,v){var e=document.getElementById(id);if(e)e.textContent=fmt(v);}
+
+  function renderGauge(d){
+    var o=d.oee, a=d.availability;
+    set('gaugeOee',{
+      series:[{
+        type:'gauge',startAngle:210,endAngle:-30,min:0,max:100,
+        radius:'92%',center:['50%','62%'],
+        axisLine:{lineStyle:{width:10,color:[[o.target/100,'#2b6cb0'],[1,'#123']]}},
+        progress:{show:true,width:10,itemStyle:{color:'#3ddc97'}},
+        axisTick:{show:false},splitLine:{show:false},axisLabel:{show:false},
+        pointer:{show:false},
+        title:{show:true,offsetCenter:[0,'32%'],color:'#8fb6dd',fontSize:11},
+        detail:{valueAnimation:true,offsetCenter:[0,'-2%'],color:'#3ddc97',fontSize:30,fontWeight:'bold',
+          formatter:'{value}%'},
+        data:[{value:o.value,name:'目标 '+o.target+'%'}]
+      }]
+    });
+  }
+
+  function renderTrend(d){
+    var t=d.trend;
+    set('chartTrend',{
+      grid:{left:38,right:16,top:34,bottom:24},
+      tooltip:{trigger:'axis',backgroundColor:'rgba(9,30,56,.95)',borderColor:'#2b6cb0',
+        textStyle:{color:'#eaf4ff',fontSize:11}},
+      legend:{data:['OEE','可用率','性能效率','质量率'],top:2,right:6,
+        textStyle:{color:'#9fc0e0',fontSize:10},itemWidth:12,itemHeight:8},
+      xAxis:{type:'category',boundaryGap:false,data:t.map(x=>x.time),
+        axisLine:{lineStyle:{color:'rgba(120,170,220,.3)'}},
+        axisLabel:{color:'#8fb6dd',fontSize:10}},
+      yAxis:{type:'value',min:0,max:100,interval:25,
+        axisLabel:{color:'#8fb6dd',fontSize:10,formatter:'{value}%'},
+        splitLine:{lineStyle:{color:'rgba(120,170,220,.1)'}}},
+      series:[
+        seriesLine('OEE',t.map(x=>x.oee),'#17c0ff'),
+        seriesLine('可用率',t.map(x=>x.availability),'#3ddc97'),
+        seriesLine('性能效率',t.map(x=>x.performance),'#ffd166'),
+        seriesLine('质量率',t.map(x=>x.quality),'#b482ff')
+      ]
+    });
+  }
+  function seriesLine(name,data,color){
+    return {name:name,type:'line',smooth:true,showSymbol:false,data:data,
+      lineStyle:{width:2,color:color},itemStyle:{color:color},
+      areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,
+        [{offset:0,color:color+'44'},{offset:1,color:'transparent'}])} };
+  }
+
+  function renderDown(d){
+    var s=d.downtime_share;
+    if(!s.length){
+      set('chartDown',{graphic:{type:'text',left:'center',top:'middle',
+        style:{text:'今日暂无安灯停机',fill:'#6f9ac7',fontSize:13}}});
+      return;
+    }
+    var palette=['#ff6b6b','#ff963c','#f0b429','#17c0ff','#3ddc97','#b482ff','#7fb0e0'];
+    set('chartDown',{
+      tooltip:{trigger:'item',backgroundColor:'rgba(9,30,56,.95)',borderColor:'#2b6cb0',
+        textStyle:{color:'#eaf4ff',fontSize:11},formatter:'{b}: {c} min ({d}%)'},
+      legend:{type:'scroll',orient:'vertical',right:4,top:'middle',
+        textStyle:{color:'#9fc0e0',fontSize:10},itemWidth:10,itemHeight:8},
+      series:[{
+        type:'pie',radius:['42%','68%'],center:['34%','55%'],
+        label:{show:true,color:'#c9dff5',fontSize:10,formatter:'{d}%'},
+        labelLine:{length:6,length2:6,lineStyle:{color:'rgba(150,190,230,.4)'}},
+        itemStyle:{borderColor:'#0b2340',borderWidth:2},
+        data:s.map((x,i)=>({name:x.name,value:x.value,itemStyle:{color:palette[i%palette.length]}}))
+      },{
+        type:'pie',radius:['0','26%'],center:['34%','55%'],silent:true,
+        label:{position:'center',formatter:'停机\n{min} min',color:'#ffb0b0',fontSize:12,lineHeight:16},
+        labelLine:{show:false},data:[{value:d.downtime_total_min||1,itemStyle:{color:'transparent'}}]
+      }]
+    });
+  }
+
+  function renderRank(d){
+    var box=document.getElementById('rankList');
+    if(!d.downtime_top3.length){box.innerHTML='<div class="empty">今日暂无停机原因</div>';return;}
+    var max=d.downtime_top3[0].minutes||1;
+    box.innerHTML=d.downtime_top3.map((x,i)=>{
+      var w=Math.max(6,x.minutes/max*100);
+      return '<div class="rank-item"><div class="rank-no '+(i?'n'+(i+1):'')+'">'+(i+1)+'</div>'+
+        '<div class="rank-body"><div class="t"><span>'+x.name+' ('+x.minutes+' 分)</span>'+
+        '<span class="pct">占 '+x.pct+'%</span></div>'+
+        '<div class="bar"><i style="width:'+w+'%"></i></div></div></div>';
+    }).join('');
+  }
+
+  function renderDevice(d){
+    var s=d.device_status;
+    set('chartDevice',{
+      tooltip:{trigger:'item',backgroundColor:'rgba(9,30,56,.95)',borderColor:'#2b6cb0',
+        textStyle:{color:'#eaf4ff',fontSize:11},formatter:'{b}: {c} 台 ({d}%)'},
+      legend:{orient:'vertical',right:6,top:'middle',textStyle:{color:'#9fc0e0',fontSize:10},itemWidth:10,itemHeight:8},
+      series:[{
+        type:'pie',radius:['45%','70%'],center:['36%','55%'],
+        label:{show:false},itemStyle:{borderColor:'#0b2340',borderWidth:2},
+        data:[
+          {name:'运行中',value:s.running,itemStyle:{color:'#3ddc97'}},
+          {name:'停机中',value:s.down,itemStyle:{color:'#ff6b6b'}},
+          {name:'待机(预留)',value:s.idle,itemStyle:{color:'#f0b429'}},
+          {name:'离线(预留)',value:s.offline,itemStyle:{color:'#6f9ac7'}}
+        ].filter(x=>x.value>0)
+      },{
+        type:'pie',radius:['0','28%'],center:['36%','55%'],silent:true,
+        label:{position:'center',formatter:'设备数\n{total|'+s.total+'}',color:'#9fc0e0',fontSize:12,
+          rich:{total:{color:'#eaf4ff',fontSize:20,fontWeight:'bold',lineHeight:20}}},
+        labelLine:{show:false},data:[{value:1,itemStyle:{color:'transparent'}}]
+      }]
+    });
+  }
+
+  function renderShift(d){
+    document.getElementById('shiftBody').innerHTML=d.shift_status.map(r=>{
+      var oe=r.oee===null?'—':r.oee+'%';
+      return '<tr><td>'+r.period+'</td><td>'+r.plan_qty+'</td><td class="dash-cell">'+r.actual_qty+
+        '</td><td class="dash-cell">'+r.yield+'</td><td>'+oe+'</td></tr>';
+    }).join('') + '<tr><td><b>合计</b></td><td><b>'+d.output.plan_qty+'</b></td>'+
+      '<td class="dash-cell"><b>'+d.output.actual_qty+'</b></td>'+
+      '<td class="dash-cell"><b>'+d.output.yield+'%</b></td><td><b>'+d.oee.value+'%</b></td></tr>';
+  }
+
+  function renderAlarms(d){
+    var box=document.getElementById('alarmList');
+    if(!d.alarms.length){box.innerHTML='<div class="empty">当前无未闭环安灯</div>';return;}
+    var label={calling:'呼叫中',accepted:'已接单',processing:'处理中',recovered:'待闭环'};
+    box.innerHTML=d.alarms.map(a=>
+      '<div class="alarm"><span class="lv">!</span><span class="tm">'+a.time+'</span>'+
+      '<span class="tp">'+a.type+'</span><span class="ds">'+a.desc+'</span>'+
+      '<span class="st">'+(label[a.status]||a.status)+'</span></div>').join('');
+  }
+
+  function render(d){
+    // 顶部
+    var tag=document.getElementById('runTag');
+    tag.className='run-tag'+(d.status==='停机中'?' stop':'');
+    tag.querySelector('span').textContent=d.status;
+    // KPI
+    val('availVal',d.availability.value+'%');
+    val('downMin',d.availability.down_min);
+    val('planH',d.availability.plan_hours+' h');
+    val('runH',d.availability.run_hours+' h');
+    val('perfVal',d.performance.value+'%');
+    val('idealCycle',d.performance.ideal_cycle+' s');
+    val('actualCycle',d.performance.actual_cycle+' s');
+    val('qualVal',d.quality.value+'%');
+    val('qualTotal',d.quality.total);
+    val('qualGood',d.quality.good);
+    val('planQty',d.output.plan_qty);
+    val('actualQty',d.output.actual_qty);
+    val('goodQty',d.output.good_qty);
+    val('ngQty',d.output.ng_qty);
+    val('yieldVal',d.output.yield+'%');
+    val('downTotal',d.downtime_total_min);
+    document.getElementById('footNote').innerHTML='<b>说明：</b>'+d.notes+'　|　数据时间：'+d.generated_at;
+    // 图表
+    renderGauge(d);renderTrend(d);renderDown(d);renderRank(d);renderDevice(d);
+    renderShift(d);renderAlarms(d);
+    document.getElementById('loading').style.display='none';
+  }
+
+  function load(){
+    var url=DATA_URL+'?line='+encodeURIComponent(lineCode);
+    fetch(url,{credentials:'same-origin'}).then(r=>r.json()).then(d=>{
+      if(d.error){document.getElementById('loading').textContent=d.error;return;}
+      if(!lineCode && d.lines.length){lineCode=d.line.code;buildLineSel(d.lines);}
+      render(d);
+    }).catch(e=>{document.getElementById('loading').textContent='数据加载失败：'+e.message;});
+  }
+
+  function buildLineSel(lines){
+    var sel=document.getElementById('lineSel');
+    sel.innerHTML=lines.map(l=>'<option value="'+l.code+'"'+(l.code===lineCode?' selected':'')+'>'+l.name+'</option>').join('');
+    sel.onchange=function(){lineCode=this.value;load();};
+  }
+
+  function tick(){
+    var n=new Date();
+    var w=['日','一','二','三','四','五','六'][n.getDay()];
+    document.getElementById('clock').textContent=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+
+      String(n.getDate()).padStart(2,'0')+' '+String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0')+' 星期'+w;
+  }
+  tick();setInterval(tick,1000);
+  load();setInterval(load,REFRESH);
+})();
+</script>
+</body>
+</html>

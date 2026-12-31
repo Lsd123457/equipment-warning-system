@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %}系统配置{% endblock %}
+{% block heading %}系统配置{% endblock %}
+{% block content %}
+<div class="card"><div class="card-body">
+<p class="text-muted small">邮件：未配置 host 时发送会记为失败日志，不影响主流程。企业微信：可用 <code>wecom_mode</code> 选择 <b>webhook</b>（群机器人，填 <code>wecom_webhook</code>）或 <b>app</b>（自建应用定向推送到联系人，填 <code>wecom_corp_id / wecom_corp_secret / wecom_agent_id</code>）；各场景通道用 <code>channel_new</code> / <code>channel_accept_overdue</code> 等设为 <code>wecom</code>。配置完请到 <a href="/admin/notify-test">📨 通知测试</a> 验证模板、收件人与 H5 直达链接。</p>
+<p class="text-muted small">安灯升级为<b>动态通知</b>：发起→被呼叫人（默认站点责任人，可手动改选）+ 设备负责人 + 站点负责人；接单超时→被呼叫人的组织图升级；处理/闭环超时→接单人的组织图逐级升级。下面 <code>notify_*_overdue</code> 仅在找不到组织链时作为兜底固定收件人。</p>
+<p class="text-muted small"><b>优先级时间系数</b>：普通=基准；较高=基准×0.75（缩减 25%）；紧急=基准×0.5（缩减 50%）。响应时间 <code>overdue_accept</code> 与升级时间 <code>overdue_handle</code> / <code>overdue_close</code> <b>同比例缩放</b>；可用 <code>priority_factor_high</code> / <code>priority_factor_urgent</code> 覆盖系数（留空用默认）。</p>
+<form method="post">
+  <table class="table table-sm"><thead><tr><th style="width:30%">参数键</th><th>值</th><th>说明</th></tr></thead><tbody>
+  {% for c in cfg %}
+  <tr>
+    <td><code>{{ c.key }}</code></td>
+    <td><input name="cfg_{{ c.key }}" value="{{ c.value }}" class="form-control form-control-sm"></td>
+    <td class="text-muted small">{{ c.desc }}</td>
+  </tr>
+  {% endfor %}
+  </tbody></table>
+  <hr><h6>新增参数</h6>
+  <div class="row g-2"><div class="col-md-4"><input name="new_key" class="form-control form-control-sm" placeholder="参数键"></div>
+  <div class="col-md-6"><input name="new_value" class="form-control form-control-sm" placeholder="值"></div>
+  <div class="col-md-2"><button class="btn btn-sm btn-primary">保存全部</button></div></div>
+</form>
+</div></div>
+{% endblock %}

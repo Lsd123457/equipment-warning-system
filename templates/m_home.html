@@ -1,0 +1,30 @@
+{% extends 'm_base.html' %}
+{% block content %}
+<div class="kpis">
+  <a class="kpi" href="/m/andon?status=open&all=1"><div class="n">{{ online_cnt }}</div><div class="l">在线安灯</div></a>
+  <a class="kpi" href="/m/downtime?start_date={{ today }}&end_date={{ today }}&leaf=1"><div class="n">{{ today_cnt }}</div><div class="l">今日停机(次)</div></a>
+  <a class="kpi" href="/m/downtime?start_date={{ today }}&end_date={{ today }}&leaf=1"><div class="n">{{ today_min }}</div><div class="l">今日停机(分)</div></a>
+</div>
+
+<a href="/m/andon/new" class="btn">＋ 发起安灯呼叫</a>
+
+<div class="card">
+  <h2>在线安灯 <a class="muted" style="float:right" href="/m/andon">全部 ›</a></h2>
+  {% for t in open_tickets %}
+  <a href="/m/andon/{{ t.id }}" class="station" style="text-decoration:none;color:inherit">
+    <span><b>{{ t.ticket_no }}</b><br><small class="muted">{{ t.line_code }} · {{ t.call_type }} · {{ t.device_code or '-' }}</small></span>
+    <span class="badge {% if t.status == 'calling' %}danger{% elif t.status == 'recovered' %}info{% else %}warn{% endif %}">{{ ANDON_STATUS.get(t.status, t.status) }}</span>
+  </a>
+  {% else %}
+  <div class="muted">当前没有在线安灯</div>
+  {% endfor %}
+</div>
+
+<div class="card">
+  <h2>设备状态</h2>
+  {% for dv in devices %}
+  <div class="station"><span>{{ dv.code }} {{ dv.name }}<br><small class="muted">{{ dv.line_name or '-' }} · 设备{{ dv.owner_name or '未指定' }}</small></span>
+    <span><span class="badge ok">运行中</span></span></div>
+  {% endfor %}
+</div>
+{% endblock %}

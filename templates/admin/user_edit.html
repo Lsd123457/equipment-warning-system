@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block title %}编辑用户{% endblock %}
+{% block heading %}编辑用户 {{ u.username }}{% endblock %}
+{% block content %}
+<div class="card" style="max-width:640px"><div class="card-body">
+<form method="post">
+  <div class="mb-2 row"><label class="col-sm-4 col-form-label small">姓名</label><div class="col-sm-8"><input name="real_name" class="form-control form-control-sm" value="{{ u.real_name or '' }}"></div></div>
+  <div class="mb-2 row"><label class="col-sm-4 col-form-label small">部门</label><div class="col-sm-8"><input name="dept" class="form-control form-control-sm" value="{{ u.dept or '' }}"></div></div>
+  <div class="mb-2 row"><label class="col-sm-4 col-form-label small">手机号</label><div class="col-sm-8"><input name="phone" class="form-control form-control-sm" value="{{ u.phone or '' }}"></div></div>
+  <div class="mb-2 row"><label class="col-sm-4 col-form-label small">邮箱</label><div class="col-sm-8"><input name="email" class="form-control form-control-sm" value="{{ u.email or '' }}"></div></div>
+  <div class="mb-2 row"><label class="col-sm-4 col-form-label small">企微账号 UserID</label><div class="col-sm-8"><input name="wecom_account" class="form-control form-control-sm" value="{{ u.wecom_account or '' }}"><div class="form-text small">填企业微信通讯录的<b>账号(UserID)</b>，不是姓名；同名人员靠此字段区分。也可填 11 位手机号用于群机器人 @。</div></div></div>
+  <div class="mb-2 row"><label class="col-sm-4 col-form-label small">所属组织</label><div class="col-sm-8">
+    <select name="org_unit_id" class="form-select form-select-sm"><option value="">未分配</option>
+    {% for o in orgs %}<option value="{{ o.id }}" {% if u.org_unit_id == o.id %}selected{% endif %}>{{ '　' * o.depth }}{{ o.name }}</option>{% endfor %}
+    </select>
+    <div class="form-text small">安灯超时优先按组织树逐级升级；到「管理后台 → 组织架构」维护组织及其负责人。</div>
+  </div></div>
+  <div class="mb-2 row"><label class="col-sm-4 col-form-label small">直属上级（兜底）</label><div class="col-sm-8">
+    <select name="leader_id" class="form-select form-select-sm"><option value="">无（顶层）</option>
+    {% for x in user_opts %}<option value="{{ x.id }}" {% if u.leader_id == x.id %}selected{% endif %}>{{ x.real_name }}（{{ x.username }}） - {{ x.dept }}</option>{% endfor %}
+    </select>
+    <div class="form-text small">未分配组织时，按此汇报链升级。</div>
+  </div></div>
+  <div class="mb-2 row"><label class="col-sm-4 col-form-label small">新密码(不填则不改)</label><div class="col-sm-8"><input name="password" type="password" autocomplete="new-password" class="form-control form-control-sm" value=""></div></div>
+  <div class="mb-2 row"><label class="col-sm-4 col-form-label small">角色</label><div class="col-sm-8">
+    {% for r in roles %}<div class="form-check small"><input class="form-check-input" type="checkbox" name="role_ids" value="{{ r.id }}" id="r{{ r.id }}" {% if r.id in my_roles %}checked{% endif %}><label class="form-check-label" for="r{{ r.id }}">{{ r.name }}</label></div>{% endfor %}
+  </div></div>
+  <div class="form-check small"><input class="form-check-input" type="checkbox" name="active" id="ac" {% if u.active %}checked{% endif %}><label class="form-check-label" for="ac">启用账号</label></div>
+  <button class="btn btn-sm btn-primary mt-3">保存</button>
+</form>
+</div></div>
+{% endblock %}

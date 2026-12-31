@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+{% block title %}管理后台{% endblock %}
+{% block heading %}管理后台{% endblock %}
+{% block content %}
+<div class="row">
+  <div class="col-md-3"><a class="card kpi text-decoration-none" href="/admin/stations"><div class="num">{{ stats.stations }}</div><div class="lbl">站点配置</div></a></div>
+  <div class="col-md-3"><a class="card kpi text-decoration-none" href="/admin/users"><div class="num">{{ stats.users }}</div><div class="lbl">系统用户</div></a></div>
+  <div class="col-md-3"><a class="card kpi text-decoration-none" href="/admin/devices"><div class="num">{{ stats.devices }}</div><div class="lbl">设备台账</div></a></div>
+  <div class="col-md-3"><a class="card kpi text-decoration-none" href="/admin/org"><div class="num">{{ stats.org }}</div><div class="lbl">组织单元</div></a></div>
+  <div class="col-md-3"><a class="card kpi text-decoration-none" href="/admin/basic/categories"><div class="num">{{ stats.categories }}</div><div class="lbl">停机分类</div></a></div>
+  <div class="col-md-3"><a class="card kpi text-decoration-none" href="/admin/call-types"><div class="num">{{ stats.call_types }}</div><div class="lbl">安灯呼叫类型</div></a></div>
+  <div class="col-md-3"><a class="card kpi text-decoration-none" href="/admin/config"><div class="num">{{ stats.config }}</div><div class="lbl">系统参数</div></a></div>
+</div>
+<div class="row">
+  {% for title, desc, href in [
+    ('🏭 产线资料', '维护产线编码与归属车间', '/admin/basic/lines'),
+    ('📍 站点与阈值', '配置站点判定阈值与版本', '/admin/stations'),
+    ('🔧 设备台账', '设备挂线体/负责人，安灯发起时通知', '/admin/devices'),
+    ('📣 安灯呼叫类型', '自定义发起页呼叫类型，排序与启停', '/admin/call-types'),
+    ('🏢 组织架构', '维护组织树与各组织负责人', '/admin/org'),
+    ('📦 产品料号', '维护料号与工单', '/admin/basic/products'),
+    ('👷 班组资料', '维护班组与责任部门', '/admin/basic/teams'),
+    ('🏷️ 停机分类', '维护两级停机分类字典', '/admin/basic/categories'),
+    ('👥 用户管理', '账号、角色与组织归属', '/admin/users'),
+    ('🔑 角色权限', '预设角色与权限码', '/admin/roles'),
+    ('🔧 系统配置', '邮件/企微/逾期策略', '/admin/config'),
+    ('📜 操作审计', '查看全部操作留痕', '/admin/logs'),
+  ] %}
+  <div class="col-md-4">
+    <div class="card"><div class="card-body">
+      <h6>{{ title }}</h6>
+      <p class="text-muted small mb-2">{{ desc }}</p>
+      <a href="{{ href }}" class="btn btn-sm btn-outline-primary">进入</a>
+    </div></div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

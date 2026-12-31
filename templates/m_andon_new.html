@@ -1,0 +1,78 @@
+{% extends 'm_base.html' %}
+{% block content %}
+<div class="card">
+  <p class="muted" style="margin-top:0">先选线体，再从该线体下选设备（可不选）；选中设备后自动带出负责人，可改选。提交后自动生成停机时段记录。</p>
+  <form method="post" id="callForm">
+    <label>所属线体</label>
+    <select name="line_code" id="lineSel" required><option value="">请选择线体</option>
+      {% for l in lines %}<option value="{{ l.code }}">{{ l.code }} - {{ l.name }}</option>{% endfor %}</select>
+    <div class="muted" id="lineHint" style="margin-bottom:8px">站点仅用于过站/阈值与流水清洗，发起无需选择。</div>
+
+    <label>呼叫设备（可不选）</label>
+    <select id="device" name="device_code"><option value="">不指定</option>
+      {% for dv in devices %}<option value="{{ dv.code }}" data-line="" data-owner="{{ dv.owner_user_id or '' }}">{{ dv.code }} - {{ dv.name }}{% if dv.owner_user_id and umap.get(dv.owner_user_id) %}（{{ umap.get(dv.owner_user_id).real_name }}）{% endif %}</option>{% endfor %}</select>
+    <div class="muted" id="ownerHint" style="margin-bottom:8px">选择线体后只显示该线体设备</div>
+
+    <label>呼叫对象（响应责任人）</label>
+    <select id="callee" name="callee_id"><option value="">不指定（按设备负责人）</option>
+      {% for u in users %}<option value="{{ u.id }}">{{ u.real_name }}（{{ u.username }}） [{{ u.wecom_account }}] - {{ u.dept }}</option>{% endfor %}</select>
+    <div class="divider"></div>
+
+    <label>呼叫类型</label>
+    <select name="call_type" required>
+      {% for ct in call_types %}<option value="{{ ct.name }}">{{ ct.name }}</option>{% endfor %}
+    </select>
+    <label>问题描述</label>
+    <textarea id="desc" name="description" placeholder="描述现场异常，例如：贴片机吸嘴报警" required></textarea>
+    <label>优先级</label>
+    <select id="priority" name="priority"><option value="normal">普通（基准时间）</option><option value="high">较高（时间 -25%）</option><option value="urgent">紧急（时间 -50%）</option><option value="low">较低（基准时间）</option></select>
+    <div class="muted" id="timeHint" style="margin-bottom:8px"></div>
+    <label>呼叫人</label>
+    <input name="caller" value="{{ user.real_name or user.username }}" placeholder="呼叫人">
+    <button class="btn" type="submit">提交呼叫</button>
+  </form>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  var deviceMeta={{ device_meta_json|safe }};
+  var base={{ base|tojson }}, factors={{ factors|tojson }};
+  var lineSel=document.getElementById('lineSel'), deviceSel=document.getElementById('device'),
+      calleeSel=document.getElementById('callee'), prioritySel=document.getElementById('priority');
+  var calleeTouched=false;
+  calleeSel.addEventListener('change',function(){calleeTouched=true;});
+  function fmt(n){return Math.round(n*100)/100;}
+  function showTimes(){
+    var f=factors[prioritySel.value]; if(f===undefined)f=1;
+    document.getElementById('timeHint').innerHTML=
+      '标准：响应 '+fmt(base.accept_overdue)+' / 处理升级 '+fmt(base.handle_overdue)+' / 闭环升级 '+fmt(base.close_overdue)+' 分钟<br>'+
+      '当前：响应 <b>'+fmt(base.accept_overdue*f)+'</b> / 处理升级 <b>'+fmt(base.handle_overdue*f)+'</b> / 闭环升级 <b>'+fmt(base.close_overdue*f)+'</b> 分钟';
+  }
+  function onDeviceChange(){
+    var meta=deviceMeta.find(function(x){return x.code===deviceSel.value;});
+    document.getElementById('ownerHint').textContent=
+      meta ? (meta.owner_name ? '设备负责人：'+meta.owner_name+'（已默认带出，可改选）' : '该设备未设置负责人，请手动选择呼叫对象')
+           : (lineSel.value ? '可在本线体设备中选择，也可不选' : '选择线体后只显示该线体设备');
+    if(!calleeTouched)calleeSel.value=(meta&&meta.owner_id)?String(meta.owner_id):'';
+  }
+  function escHtml(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function filterDevices(){
+    var line=lineSel.value, prev=deviceSel.value, html='<option value="">不指定</option>';
+    deviceMeta.forEach(function(m){
+      if(line && (m.line||'')!==line) return;
+      html+='<option value="'+escHtml(m.code)+'">'+escHtml(
+        m.code+(m.name?' - '+m.name:'')+(m.owner_name?'（'+m.owner_name+'）':''))+'</option>';
+    });
+    deviceSel.innerHTML=html;
+    deviceSel.value=Array.from(deviceSel.options).some(function(o){return o.value===prev;})?prev:'';
+    onDeviceChange();
+  }
+  lineSel.addEventListener('change',filterDevices);
+  deviceSel.addEventListener('change',onDeviceChange);
+  prioritySel.addEventListener('change',showTimes);
+  filterDevices(); showTimes();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,82 @@
+{% extends 'base.html' %}
+{% block title %}发起安灯{% endblock %}
+{% block heading %}发起安灯呼叫{% endblock %}
+{% block content %}
+<div class="card" style="max-width:860px"><div class="card-body">
+<p class="text-muted small">选择线体后仅列出该线体下的设备（默认不指定）；选中设备后自动带出设备负责人，可改选其他人员。提交后自动生成停机时段记录。</p>
+<form method="post">
+  <div class="row g-3">
+    <div class="col-md-6"><label class="form-label">所属线体</label>
+      <select name="line_code" id="lineSel" class="form-select" required><option value="">请选择线体</option>
+      {% for l in lines %}<option value="{{ l.code }}">{{ l.code }} - {{ l.name }}</option>{% endfor %}</select>
+      <div class="form-text small">站点仅用于过站/阈值与流水清洗，发起安灯无需选择。</div></div>
+    <div class="col-md-6"><label class="form-label">呼叫设备（可不选）</label>
+      <select name="device_code" id="deviceSel" class="form-select"><option value="">不指定</option>
+      {% for dv in devices %}<option value="{{ dv.code }}" data-line="{{ (umap.get(dv.line_id) and '') or '' }}" data-owner="{{ dv.owner_user_id or '' }}">{{ dv.code }} - {{ dv.name }}{% if dv.owner_user_id and umap.get(dv.owner_user_id) %}（{{ umap.get(dv.owner_user_id).real_name }}）{% endif %}</option>{% endfor %}</select>
+      <div class="form-text small" id="ownerHint">选择线体后只显示该线体设备</div></div>
+    <div class="col-md-6"><label class="form-label">呼叫对象（响应责任人）</label>
+      <select name="callee_id" id="calleeSel" class="form-select">
+        <option value="">不指定（按设备负责人）</option>
+        {% for u in users %}<option value="{{ u.id }}">{{ u.real_name }}（{{ u.username }}） [{{ u.wecom_account }}] - {{ u.dept }}</option>{% endfor %}
+      </select>
+      <div class="form-text small">选设备后自动带出设备负责人，可手动改选；响应超时升级按此人的组织图进行。</div></div>
+    <div class="col-md-6"><label class="form-label">呼叫类型</label>
+      <select name="call_type" class="form-select" required>
+      {% for ct in call_types %}<option value="{{ ct.name }}">{{ ct.name }}</option>{% endfor %}</select>
+      <div class="form-text small">类型可在「管理后台 → 安灯呼叫类型」自定义。</div></div>
+    <div class="col-md-6"><label class="form-label">优先级</label>
+      <select name="priority" id="prioritySel" class="form-select">
+        <option value="normal">普通（基准时间）</option><option value="high">较高（时间 -25%）</option><option value="urgent">紧急（时间 -50%）</option><option value="low">较低（基准时间）</option></select>
+      <div class="form-text small" id="timeHint"></div></div>
+    <div class="col-md-6"><label class="form-label">呼叫人</label><input name="caller" class="form-control" placeholder="默认当前账号"></div>
+    <div class="col-md-6"><label class="form-label">处理人</label><input name="handler" class="form-control"></div>
+    <div class="col-md-12"><label class="form-label">问题描述</label><textarea name="description" rows="3" class="form-control" required></textarea></div>
+    <div class="col-md-12"><label class="form-label">通知组（邮箱/企微账号，逗号分隔）</label><input name="notify_group" class="form-control"></div>
+  </div>
+  <button class="btn btn-primary mt-3">提交呼叫</button>
+</form>
+</div></div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  var lineSel=document.getElementById('lineSel'), deviceSel=document.getElementById('deviceSel'),
+      calleeSel=document.getElementById('calleeSel'), prioritySel=document.getElementById('prioritySel');
+  var deviceMeta={{ device_meta_json|safe }};
+  var base={{ base|tojson }}, factors={{ factors|tojson }};
+  var calleeTouched=false;
+  calleeSel.addEventListener('change',function(){calleeTouched=true;});
+  function fmt(n){return Math.round(n*100)/100;}
+  function showTimes(){
+    var f=factors[prioritySel.value]; if(f===undefined)f=1;
+    document.getElementById('timeHint').innerHTML=
+      '标准：响应 '+fmt(base.accept_overdue)+' / 处理升级 '+fmt(base.handle_overdue)+' / 闭环升级 '+fmt(base.close_overdue)+' 分钟<br>'+
+      '当前：响应 <b>'+fmt(base.accept_overdue*f)+'</b> / 处理升级 <b>'+fmt(base.handle_overdue*f)+'</b> / 闭环升级 <b>'+fmt(base.close_overdue*f)+'</b> 分钟';
+  }
+  function onDeviceChange(){
+    var meta=deviceMeta.find(function(x){return x.code===deviceSel.value;});
+    document.getElementById('ownerHint').textContent=
+      meta ? (meta.owner_name ? '设备负责人：'+meta.owner_name+'（已默认带出，可改选）' : '该设备未设置负责人，请手动选择呼叫对象')
+           : (lineSel.value ? '可在本线体设备中选择，也可不选' : '选择线体后只显示该线体设备');
+    if(!calleeTouched)calleeSel.value=(meta&&meta.owner_id)?String(meta.owner_id):'';
+  }
+  function escHtml(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function filterDevices(){
+    var line=lineSel.value, prev=deviceSel.value, html='<option value="">不指定</option>';
+    deviceMeta.forEach(function(m){
+      if(line && (m.line||'')!==line) return;
+      html+='<option value="'+escHtml(m.code)+'">'+escHtml(
+        m.code+(m.name?' - '+m.name:'')+(m.owner_name?'（'+m.owner_name+'）':''))+'</option>';
+    });
+    deviceSel.innerHTML=html;
+    deviceSel.value=Array.from(deviceSel.options).some(function(o){return o.value===prev;})?prev:'';
+    onDeviceChange();
+  }
+  lineSel.addEventListener('change',filterDevices);
+  deviceSel.addEventListener('change',onDeviceChange);
+  prioritySel.addEventListener('change',showTimes);
+  filterDevices(); showTimes();
+})();
+</script>
+{% endblock %}

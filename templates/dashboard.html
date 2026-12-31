@@ -1,0 +1,129 @@
+{% extends 'base.html' %}
+{% block title %}安灯看板{% endblock %}
+{% block heading %}安灯看板{% endblock %}
+{% block content %}
+<div class="row">
+  <div class="col-md-3"><a class="card kpi" href="/downtime?start_date={{ today }}&end_date={{ today }}&leaf=1" title="查看今日停机记录明细"><div class="num">{{ today_cnt }}</div><div class="lbl">今日停机次数</div></a></div>
+  <div class="col-md-3"><a class="card kpi" href="/downtime?start_date={{ today }}&end_date={{ today }}&leaf=1" title="查看今日停机记录明细"><div class="num">{{ today_min }}</div><div class="lbl">今日停机时长(分钟)</div></a></div>
+  <div class="col-md-3"><a class="card kpi" href="/andon?status=open&all=1" title="查看未闭环安灯工单"><div class="num" style="color:#dd6b20">{{ online_cnt }}</div><div class="lbl">在线安灯</div></a></div>
+  <div class="col-md-3"><a class="card kpi" href="/andon?overdue=1&all=1" title="查看待处理（逾期）安灯工单"><div class="num" style="color:#e53e3e">{{ overdue_cnt }}</div><div class="lbl">待处理安灯</div></a></div>
+</div>
+
+<div class="row">
+  <div class="col-md-8">
+    <div class="card"><div class="card-header">停机时长趋势（近 7 天，分钟）</div>
+      <div id="trendChart" style="height:280px"></div></div>
+  </div>
+  <div class="col-md-4">
+    <div class="card"><div class="card-header">停机大类占比</div>
+      <div id="pieChart" style="height:280px"></div></div>
+  </div>
+</div>
+<div class="row">
+  <div class="col-md-6"><div class="card"><div class="card-header">停机分类 TOP10（帕累托）</div><div id="paretoChart" style="height:300px"></div></div></div>
+  <div class="col-md-6"><div class="card"><div class="card-header">各站点停机损失对比</div><div id="barChart" style="height:300px"></div></div></div>
+</div>
+
+<div class="row">
+  <div class="col-md-12"><div class="card"><div class="card-header">安灯异常原因统计（近 30 天，按呼叫类型 · 累计停机分钟 / 次数）</div><div id="andonReasonChart" style="height:260px"></div></div></div>
+</div>
+
+<div class="row">
+  <div class="col-md-7">
+    <div class="card"><div class="card-header">在线安灯清单 <span class="head-badge{% if not online_cnt %} zero{% endif %}" title="待处理（未闭环）工单数">{{ online_cnt }}</span></div>
+      <table class="table table-hover mb-0"><thead><tr><th>单号</th><th>设备</th><th>类型</th><th>状态</th><th>持续(分)</th><th>呼叫人</th></tr></thead>
+      <tbody>
+      {% for t in open_tickets %}
+        <tr><td><a href="/andon/{{ t.id }}">{{ t.ticket_no }}</a></td><td>{{ t.device_code or '-' }}</td><td>{{ t.call_type }}</td>
+          <td><span class="badge {{ ANDON_BADGE.get(t.status, 'bg-secondary') }}">{{ ANDON_STATUS.get(t.status, t.status) }}</span></td>
+          <td>{{ '%.1f' % ((now - t.created_at_dt).total_seconds() / 60) if false else '' }}</td><td>{{ t.caller }}</td></tr>
+      {% else %}
+      <tr><td colspan="6" class="text-center text-muted">暂无在线安灯</td></tr>
+      {% endfor %}
+      </tbody></table>
+    </div>
+  </div>
+  <div class="col-md-5">
+    <div class="card"><div class="card-header">设备实时状态</div>
+      <table class="table table-sm mb-0"><thead><tr><th>设备</th><th>线体</th><th>负责人</th><th>状态</th><th>持续(分)</th><th>工单</th></tr></thead>
+      <tbody>
+      {% for dv in devices %}
+        <tr><td>{{ dv.code }} {{ dv.name }}</td>
+          <td>{{ dv.line_name or '-' }}</td>
+          <td>{{ dv.owner_name or '-' }}</td>
+          <td><span class="badge bg-success">运行中</span></td>
+          <td>0</td>
+          <td>-</td></tr>
+      {% endfor %}
+      </tbody></table>
+    </div>
+  </div>
+</div>
+
+<div class="card"><div class="card-header">停机切片时间轴 <span class="text-muted small" id="tlStation"></span></div>
+  <div id="timelineChart" style="height:220px"></div></div>
+{% endblock %}
+{% block scripts %}
+<script>
+fetch('/api/dashboard-data').then(r=>r.json()).then(d=>{
+  const lightAxis={axisLine:{lineStyle:{color:'#cbd5e0'}}};
+  echarts.init(document.getElementById('trendChart')).setOption({
+    tooltip:{trigger:'axis'},grid:{left:40,right:20,top:30,bottom:30},
+    xAxis:{type:'category',data:d.days,...lightAxis},
+    yAxis:{type:'value',...lightAxis},
+    series:[{type:'line',data:d.trend,smooth:true,areaStyle:{opacity:.15},itemStyle:{color:'#3182ce'}}]
+  });
+  echarts.init(document.getElementById('pieChart')).setOption({
+    tooltip:{trigger:'item'},
+    series:[{type:'pie',radius:'60%',data:d.pie.length?d.pie:[{name:'暂无数据',value:1}]}]
+  });
+  echarts.init(document.getElementById('paretoChart')).setOption({
+    tooltip:{trigger:'axis',formatter:function(p){
+      var x = d.pareto[d.pareto.length-1-(p[0].dataIndex||0)] || {};
+      return p[0].name + '<br/>停机 ' + p[0].value + ' 分钟' + (x.count ? ' · ' + x.count + ' 次' : '');
+    }},grid:{left:110,right:40,top:30,bottom:40},
+    xAxis:{type:'value',...lightAxis},yAxis:{type:'category',data:d.pareto.map(x=>x.name).reverse(),...lightAxis},
+    series:[{type:'bar',data:d.pareto.map(x=>x.value).reverse(),itemStyle:{color:'#dd6b20'}}]
+  });
+  echarts.init(document.getElementById('barChart')).setOption({
+    tooltip:{trigger:'axis'},grid:{left:70,right:20,top:30,bottom:40},
+    xAxis:{type:'category',data:d.bar.map(x=>x.name),...lightAxis},
+    yAxis:{type:'value',...lightAxis},
+    series:[{type:'bar',data:d.bar.map(x=>x.value),itemStyle:{color:'#2b6cb0'}}]
+  });
+  echarts.init(document.getElementById('andonReasonChart')).setOption({
+    tooltip:{trigger:'axis',axisPointer:{type:'shadow'}},
+    legend:{data:['累计停机(分)','次数'],top:0},
+    grid:{left:70,right:40,top:36,bottom:40},
+    xAxis:{type:'category',data:(d.andon_reason||[]).map(x=>x.name),...lightAxis},
+    yAxis:[{type:'value',name:'分钟',...lightAxis},{type:'value',name:'次数',...lightAxis}],
+    series:[
+      {name:'累计停机(分)',type:'bar',data:(d.andon_reason||[]).map(x=>x.value),itemStyle:{color:'#dd6b20'}},
+      {name:'次数',type:'line',yAxisIndex:1,data:(d.andon_reason||[]).map(x=>x.count),itemStyle:{color:'#2b6cb0'}}
+    ]
+  });
+  document.getElementById('tlStation').textContent = d.timeline_station ? '（'+d.timeline_station+'）' : '';
+  var tlNames = d.timeline.map(x => x.name);
+  echarts.init(document.getElementById('timelineChart')).setOption({
+    tooltip:{trigger:'item',formatter:function(p){
+      var t = d.timeline[p.dataIndex];
+      return t.name + '<br/>' + t.start + ' ~ ' + t.end + '<br/>' + t.reason + ' (' + t.source + ')';
+    }},
+    grid:{left:100,right:20,top:20,bottom:30},
+    xAxis:{type:'time',...lightAxis},
+    yAxis:{type:'category',data:tlNames,...lightAxis},
+    series:[{
+      type:'custom',
+      renderItem:function(params, api){
+        var idx = api.value(2);
+        var p1 = api.coord([api.value(0), idx]);
+        var p2 = api.coord([api.value(1), idx]);
+        return {type:'rect', shape:{x:p1[0], y:p1[1]-8, width:Math.max(p2[0]-p1[0],3), height:16},
+                style:{fill: api.value(3) === '子切片' ? '#dd6b20' : '#3182ce'}};
+      },
+      data:d.timeline.map(function(x,i){return [x.start, x.end, i, x.name.indexOf('子切片')===0?'子切片':'原始']})
+    }]
+  });
+});
+</script>
+{% endblock %}

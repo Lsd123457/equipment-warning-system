@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+{% block title %}安灯呼叫类型{% endblock %}
+{% block heading %}安灯呼叫类型{% endblock %}
+{% block content %}
+<div class="row"><div class="col-md-4">
+<div class="card"><div class="card-header">新增呼叫类型</div><div class="card-body">
+<form method="post">
+  <input type="hidden" name="action" value="add">
+  <div class="mb-2"><label class="form-label small">名称</label><input name="name" class="form-control form-control-sm" required placeholder="如：设备故障"></div>
+  <div class="mb-2"><label class="form-label small">排序</label><input name="sort_order" type="number" value="0" class="form-control form-control-sm"></div>
+  <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="active" id="activeNew" checked><label class="form-check-label small" for="activeNew">启用</label></div>
+  <button class="btn btn-sm btn-primary">新增</button>
+</form>
+</div></div>
+</div><div class="col-md-8">
+<div class="card"><div class="card-header">类型列表（停用后发起页不再显示，历史工单不受影响）</div>
+<table class="table table-sm mb-0"><thead><tr><th>名称</th><th style="width:80px">排序</th><th style="width:70px">状态</th><th style="width:240px">操作</th></tr></thead><tbody>
+{% for r in rows %}
+<tr>
+  <td>{{ r.name }}</td>
+  <td>{{ r.sort_order }}</td>
+  <td>{% if r.active %}<span class="badge bg-success">启用</span>{% else %}<span class="badge bg-secondary">停用</span>{% endif %}</td>
+  <td>
+    <form method="post" class="d-flex gap-1 align-items-center">
+      <input type="hidden" name="action" value="update"><input type="hidden" name="id" value="{{ r.id }}">
+      <input name="name" value="{{ r.name }}" class="form-control form-control-sm" style="width:110px">
+      <input name="sort_order" type="number" value="{{ r.sort_order }}" class="form-control form-control-sm" style="width:60px">
+      <div class="form-check"><input class="form-check-input" type="checkbox" name="active" id="a{{ r.id }}" {% if r.active %}checked{% endif %}><label class="form-check-label small" for="a{{ r.id }}">启用</label></div>
+      <button class="btn btn-sm btn-primary">保存</button>
+    </form>
+    <form method="post" class="mt-1" onsubmit="return confirm('确认删除该类型？已被工单使用的类型会自动改为停用')">
+      <input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="{{ r.id }}">
+      <button class="btn btn-sm btn-link text-danger">删除</button>
+    </form>
+  </td>
+</tr>
+{% else %}
+<tr><td colspan="4" class="text-center text-muted">暂无呼叫类型</td></tr>
+{% endfor %}
+</tbody></table></div>
+</div></div>
+{% endblock %}

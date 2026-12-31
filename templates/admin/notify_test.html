@@ -1,0 +1,115 @@
+{% extends 'base.html' %}
+{% block title %}企业微信通知测试{% endblock %}
+{% block heading %}企业微信通知测试{% endblock %}
+{% block content %}
+<div class="card"><div class="card-body">
+  <h6 class="fw-bold mb-2">① 配置体检</h6>
+  <p class="text-muted small mb-2">
+    当前模式：<b>{{ mode_cn }}</b>。
+    收件人取自用户的「企微账号 wecom_account」，请先在 <a href="/admin/users">用户管理</a> 里维护，
+    再到 <a href="/admin/config">系统配置</a> 填写企微凭证。
+  </p>
+  <table class="table table-sm table-hover mb-0">
+    <thead><tr><th style="width:38%">配置项</th><th>当前值</th><th style="width:90px">状态</th></tr></thead>
+    <tbody>{% for c in checks %}<tr>
+      <td><code>{{ c.label }}</code></td>
+      <td class="small">{{ c.value }}</td>
+      <td>{% if c.ok %}<span class="badge bg-success">就绪</span>{% else %}<span class="badge bg-danger">缺失</span>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table>
+</div></div>
+
+<div class="card"><div class="card-header">附：企微账号绑定体检（UserID 是唯一标识，同名靠它区分）</div><div class="card-body">
+  <p class="text-muted small mb-2">
+    用户 {{ total_users }} 人 ｜ <span class="text-success">已绑定 {{ bound }}</span> ｜
+    <span class="text-warning">演示值 {{ demo }}</span> ｜
+    <span class="text-danger">未绑定 {{ unbound }}</span> ｜ 同名组 {{ dup_groups }}。
+    企业微信允许重名，但 <b>UserID(账号) 全企业唯一</b>；HRMS 用 <code>username</code> 与 <code>wecom_account</code> 区分，
+    <b>绝不按姓名自动匹配</b>。获取 UserID：企业微信管理后台 → 通讯录 → 导出通讯录（Excel 含「账号」列），或点成员看「账号」字段。
+    批量对齐：<code>python sync_wecom_users.py 通讯录.xlsx --apply</code>；同名用 <code>--bind 账号=UserID</code> 手工指定。
+  </p>
+  <table class="table table-sm table-hover mb-0">
+    <thead><tr><th>HRMS 账号</th><th>姓名</th><th>部门</th><th>企微账号 UserID</th><th>状态</th><th>操作</th></tr></thead>
+    <tbody>{% for b in bind_rows %}<tr>
+      <td><code>{{ b.username }}</code></td><td>{{ b.real_name }}</td><td>{{ b.dept }}</td>
+      <td><code>{{ b.wecom_account }}</code></td>
+      <td>{% if b.status == '已绑定' %}<span class="badge bg-success">已绑定</span>{% elif b.status == '演示值' %}<span class="badge bg-warning text-dark">演示值</span>{% else %}<span class="badge bg-danger">未绑定</span>{% endif %}</td>
+      <td><a class="btn btn-sm btn-outline-primary" href="/admin/user/{{ b.id }}">编辑</a></td>
+    </tr>{% endfor %}</tbody>
+  </table>
+</div></div>
+
+<form method="post">
+<div class="row">
+  <div class="col-lg-5">
+    <div class="card"><div class="card-header">② 发送测试通知</div><div class="card-body">
+      <div class="mb-2"><label class="form-label small">通知场景（模板）</label>
+        <select name="scene" class="form-select form-select-sm">
+          {% for v, lb in scenes %}<option value="{{ v }}" {% if v == scene %}selected{% endif %}>{{ lb }}</option>{% endfor %}
+        </select></div>
+      <div class="mb-2"><label class="form-label small">任务单（用于带出单号与直达链接）</label>
+        <select name="ticket_id" class="form-select form-select-sm">
+          {% for tk in tickets %}<option value="{{ tk.id }}" {% if tk.id == tid %}selected{% endif %}>{{ tk.ticket_no }} · {{ tk.line_code }} · {{ ANDON_STATUS.get(tk.status, tk.status) }}</option>{% endfor %}
+        </select></div>
+      <div class="mb-3"><label class="form-label small">收件人（企微 UserId，也可手填手机号）</label>
+        <input name="receiver" value="{{ receiver }}" class="form-control form-control-sm" list="wecomUsers" placeholder="例如 zhang_gong">
+        <datalist id="wecomUsers">
+          {% for b in bind_rows %}{% if b.wecom_account %}<option value="{{ b.wecom_account }}">{{ b.real_name }}</option>{% endif %}{% endfor %}
+        </datalist>
+        <div class="form-text">自建应用模式：按此 UserId 定向私聊推送；群机器人模式：消息进群并 @ 此人。</div>
+      </div>
+      <button name="action" value="send" class="btn btn-primary btn-sm">📨 发送测试通知</button>
+      <button name="action" value="check" class="btn btn-outline-secondary btn-sm">🔌 连接自检</button>
+      <button name="action" value="payload" class="btn btn-outline-secondary btn-sm">🧪 查看发送载荷</button>
+      <button name="action" value="preview" class="btn btn-outline-secondary btn-sm">🔄 刷新预览</button>
+    </div></div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card"><div class="card-header">③ 模板渲染预览（实际发送内容）</div><div class="card-body">
+      <div class="small text-muted mb-1">场景：{{ scene_cn }} ｜ 收件人：{{ receiver }}</div>
+      <pre class="bg-light p-2 small border rounded" style="white-space:pre-wrap;max-height:280px;overflow:auto">{{ content }}</pre>
+      {% if link %}
+      <div class="small text-muted mt-2 mb-1">H5 处理地址（点击可验证「任务单号自动进入」）：</div>
+      <a href="{{ link }}" target="_blank" class="small" style="word-break:break-all">{{ link }}</a>
+      <div class="form-text">链接绑定该收件人与工单号并带签名，点击后自动识别身份、直接进入该工单详情页；默认 72 小时有效。</div>
+      {% endif %}
+      {% if payload %}
+      <div class="small text-muted mt-2 mb-1">发送载荷（本地通知桩，不真实外发）：</div>
+      <pre class="bg-light p-2 small border rounded" style="white-space:pre-wrap;max-height:280px;overflow:auto">{{ payload }}</pre>
+      {% endif %}
+    </div></div>
+  </div>
+</div>
+
+<div class="card"><div class="card-header">④ 通知模板管理（可编辑保存，立即生效）</div><div class="card-body">
+  <p class="text-muted small">可用占位符：<code>{ticket_no}</code> <code>{station}</code> <code>{device}</code> <code>{call_type}</code> <code>{description}</code> <code>{caller}</code> <code>{callee}</code> <code>{handler}</code> <code>{priority_cn}</code> <code>{status_cn}</code> <code>{created_at}</code> <code>{minutes}</code> <code>{limit}</code> <code>{link}</code> <code>{pc_link}</code> <code>{mention}</code>。文本模板用于邮件/日志，markdown 用于群机器人，标题用于自建应用卡片；卡片描述由系统按同一组字段自动生成，也可用 <code>wecom_desc_&lt;场景&gt;</code> 覆盖。</p>
+  {% for v, lb in template_scenes %}
+  <details class="border rounded p-2 mb-2">
+    <summary class="small fw-bold">{{ lb }}</summary>
+    <div class="mt-2">
+      <label class="form-label small">卡片标题 <code>wecom_title_{{ v }}</code></label>
+      <input class="form-control form-control-sm mb-2" name="wecom_title_{{ v }}" value="{{ tpls.get('wecom_title_' ~ v, '') }}">
+      <label class="form-label small">文本模板 <code>tpl_{{ v }}</code></label>
+      <textarea class="form-control form-control-sm mb-2" rows="4" name="tpl_{{ v }}">{{ tpls.get('tpl_' ~ v, '') }}</textarea>
+      <label class="form-label small">企微 markdown 模板 <code>wecom_tpl_{{ v }}</code></label>
+      <textarea class="form-control form-control-sm" rows="5" name="wecom_tpl_{{ v }}">{{ tpls.get('wecom_tpl_' ~ v, '') }}</textarea>
+    </div>
+  </details>
+  {% endfor %}
+  <button name="action" value="save_tpl" class="btn btn-outline-primary btn-sm mt-2">💾 保存全部模板</button>
+</div></div>
+</form>
+
+<div class="card"><div class="card-header">⑤ 最近通知日志</div><div class="card-body p-0">
+  <table class="table table-sm table-hover mb-0">
+    <thead><tr><th>时间</th><th>渠道</th><th>场景</th><th>收件人</th><th>结果</th><th>内容 / 错误</th></tr></thead>
+    <tbody>{% for l in logs %}<tr>
+      <td class="small text-nowrap">{{ l.time }}</td>
+      <td>{{ l.channel }}</td><td class="small">{{ l.scene }}</td>
+      <td><code>{{ l.receiver }}</code></td>
+      <td>{% if l.result == '成功' %}<span class="badge bg-success">成功</span>{% else %}<span class="badge bg-danger">{{ l.result }}</span>{% endif %}</td>
+      <td class="small" style="max-width:420px;word-break:break-all">{{ l.content }}</td>
+    </tr>{% endfor %}</tbody>
+  </table>
+</div></div>
+{% endblock %}

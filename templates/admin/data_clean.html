@@ -1,0 +1,234 @@
+{% extends 'base.html' %}
+{% block title %}数据清洗同步{% endblock %}
+{% block heading %}数据清洗同步{% endblock %}
+{% block content %}
+<div class="card"><div class="card-body d-flex flex-wrap gap-3 align-items-end">
+  <div>
+    <label class="form-label small mb-1">当前数据源（可预留多套，分别配置不同数据库）</label>
+    <form method="get" class="d-flex gap-1">
+      <select name="slot" class="form-select form-select-sm" style="min-width:180px" onchange="this.form.submit()">
+        {% for s in slots %}<option value="{{ s.id }}" {% if slot and s.id == slot.id %}selected{% endif %}>{{ s.name }}{% if s.auto %} ●自动{% endif %}</option>{% endfor %}
+      </select>
+      <noscript><button class="btn btn-sm btn-outline-secondary">切换</button></noscript>
+    </form>
+  </div>
+  <form method="post" class="d-flex gap-1 align-items-end">
+    <input type="hidden" name="slot" value="{{ slot.id if slot else '' }}">
+    <div><label class="form-label small mb-1">新增数据源名称</label>
+      <input name="new_name" class="form-control form-control-sm" placeholder="如：设备数据库" style="width:150px"></div>
+    <button name="action" value="add_slot" class="btn btn-sm btn-outline-primary">＋ 新增</button>
+  </form>
+  {% if slot %}
+  <form method="post">
+    <input type="hidden" name="slot" value="{{ slot.id }}">
+    <button name="action" value="delete_slot" class="btn btn-sm btn-outline-danger"
+            onclick="return confirm('确认删除当前数据源 {{ slot.name }}？其配置将一并移除。')">删除当前</button>
+  </form>
+  {% endif %}
+</div></div>
+
+{% if not slot %}
+<div class="card"><div class="card-body text-muted">当前没有可用的数据源，请先在上方新增一个数据源。</div></div>
+{% else %}
+
+<div class="card"><div class="card-header d-flex justify-content-between">
+  <span>① 自动同步开关</span>
+  <span class="small">
+    {% if slot.auto %}<span class="badge bg-success">自动同步已开启</span>{% else %}<span class="badge bg-secondary">自动同步已关闭</span>{% endif %}
+  </span>
+</div><div class="card-body">
+  <p class="small mb-2">
+    <b>当前数据源</b>：<code>{{ slot.name }}</code>　
+    <b>同步周期</b>：{{ interval }} 分钟（拉取窗口 = 周期 × 2）　
+    <b>上次同步</b>：{{ last_sync or '-' }}　
+    <b>下次</b>：<span class="text-primary">{{ next_txt }}</span>
+  </p>
+  <form method="post" class="d-inline">
+    <input type="hidden" name="slot" value="{{ slot.id }}">
+    {% if slot.auto %}
+    <button name="action" value="toggle_auto" class="btn btn-sm btn-outline-danger" onclick="return confirm('关闭后不再自动同步，仍可手动执行。确认关闭？')">⏸ 关闭自动同步</button>
+    {% else %}
+    <button name="action" value="toggle_auto" class="btn btn-sm btn-outline-success">▶ 开启自动同步</button>
+    {% endif %}
+  </form>
+  <span class="text-muted small ms-2">开启后系统按本数据源的「同步频率」自动执行正式同步；关闭时不启动自动同步，可随时手动演练/同步。</span>
+</div></div>
+
+<div class="card"><div class="card-header">② 数据源配置（{{ slot.name }}）</div><div class="card-body">
+  <div class="row small mb-3">
+    <div class="col-md-6">
+      <p class="mb-1"><b>清洗脚本</b>：
+        {% if script_ok %}<span class="text-success">✅ 就绪</span>{% else %}<span class="text-danger">❌ 缺失</span>{% endif %}</p>
+      <p class="text-muted mb-2" style="word-break:break-all"><code>{{ script_abs }}</code></p>
+      <p class="mb-1"><b>目标库（HRMS 原始流水）</b>：<code>sqlite:///{{ target_db }}</code></p>
+      <p class="mb-1"><b>超时 / 行数上限</b>：{{ timeout }} 秒 / {{ limit_txt }}</p>
+    </div>
+    <div class="col-md-6">
+      <p class="mb-1"><b>外部数据源</b>：{{ cfg.get('db_type') or '-' }}</p>
+      <p class="mb-1 text-muted">地址：{{ cfg.get('db_host') or '-' }}:{{ cfg.get('db_port') or '-' }}
+        　库名：{{ cfg.get('db_name') or '-' }}　密码：{{ '已配置' if cfg.get('db_pass') else '未配置' }}</p>
+      <p class="mb-1"><b>表名称</b>：<code>{{ cfg.get('db_table') or '-' }}</code>　<b>时间列</b>：<code>{{ cfg.get('db_time_col') or '-' }}</code></p>
+      <p class="mb-1"><b>拉取时间范围</b>：<span class="text-primary">{{ pull_txt }}</span></p>
+      <p class="mb-1 text-muted">站点映射：<code>{{ cfg.get('station_map') or '-' }}</code>　状态映射：<code>{{ cfg.get('status_map') or '-' }}</code></p>
+    </div>
+  </div>
+
+  <form method="post">
+    <input type="hidden" name="slot" value="{{ slot.id }}">
+    <h6 class="mt-3 mb-2">① 外部库连接</h6>
+    <div class="row g-2">
+      <div class="col-md-6"><label class="form-label small">数据库类型(sqlite/mysql/postgresql/mssql/oracle)</label>
+        <input name="db_type" value="{{ cfg.get('db_type', '') }}" class="form-control form-control-sm"></div>
+      <div class="col-md-6"><label class="form-label small">地址</label>
+        <input name="db_host" value="{{ cfg.get('db_host', '') }}" class="form-control form-control-sm"></div>
+      <div class="col-md-6"><label class="form-label small">端口</label>
+        <input name="db_port" value="{{ cfg.get('db_port', '') }}" class="form-control form-control-sm"></div>
+      <div class="col-md-6"><label class="form-label small">账号</label>
+        <input name="db_user" value="{{ cfg.get('db_user', '') }}" class="form-control form-control-sm"></div>
+      <div class="col-md-6"><label class="form-label small">密码</label>
+        <input type="password" autocomplete="new-password" name="db_pass" value="{{ cfg.get('db_pass', '') }}" class="form-control form-control-sm"></div>
+      <div class="col-md-6"><label class="form-label small">库名(sqlite 可填相对路径)</label>
+        <input name="db_name" value="{{ cfg.get('db_name', '') }}" class="form-control form-control-sm"></div>
+      <div class="col-md-6"><label class="form-label small">完整连接串(可选，优先级最高)</label>
+        <input name="db_url" value="{{ cfg.get('db_url', '') }}" class="form-control form-control-sm"></div>
+    </div>
+
+    <h6 class="mt-4 mb-2">② 表名与获取时间范围</h6>
+    <p class="text-muted small mb-2">同步频率决定拉取窗口：<b>拉取范围 = 同步频率 × 2</b>。例如频率 30 分钟，每次拉取近 60 分钟的数据。若需临时补历史，把「窗口覆盖(天)」设为 3 即拉取近 3 天（设为 0 则按频率×2）。</p>
+    <div class="row g-2">
+      <div class="col-md-4"><label class="form-label small">数据源名称</label>
+        <input name="slot_name" value="{{ cfg.get('slot_name') or slot.name }}" class="form-control form-control-sm"></div>
+      <div class="col-md-4"><label class="form-label small">表名称(db_table)</label>
+        <input name="db_table" value="{{ cfg.get('db_table', '') }}" class="form-control form-control-sm">
+        <div class="form-text small">SQL Server 用点号：<code>demo_mes.dbo.BarcodeRecordInfo</code>（不要写斜杠）；也接受 <code>[dbo].[表名]</code>。库名单独填上面「库名」。</div></div>
+      <div class="col-md-4"><label class="form-label small">时间列(db_time_col)</label>
+        <input name="db_time_col" value="{{ cfg.get('db_time_col', '') }}" class="form-control form-control-sm"></div>
+      <div class="col-md-4"><label class="form-label small">同步频率(分钟)</label>
+        <input type="number" name="sync_interval_min" value="{{ cfg.get('sync_interval_min', '10') }}" min="1" class="form-control form-control-sm"></div>
+      <div class="col-md-4"><label class="form-label small">窗口覆盖(天, 0=按频率×2)</label>
+        <input type="number" name="window_days" value="{{ cfg.get('window_days', '0') }}" min="0" class="form-control form-control-sm"></div>
+      <div class="col-md-4"><label class="form-label small">结束时间列(可选，只取已完成过站；留空=不启用)</label>
+        <input name="end_time_col" value="{{ cfg.get('end_time_col', '') }}" class="form-control form-control-sm"></div>
+    </div>
+    <div class="row g-2 mt-2"><div class="col-12">
+      <label class="form-label small">查询SQL(可选；留空则按表名+时间列自动生成。支持占位符 <code>{since}</code> <code>{until}</code> <code>{time_col}</code>)</label>
+      <textarea name="db_sql" rows="2" class="form-control form-control-sm">{{ cfg.get('db_sql', '') }}</textarea>
+    </div></div>
+
+    <h6 class="mt-4 mb-2">③ 字段转换规则</h6>
+    <p class="text-muted small mb-2">现场列已内置别名：<code>barcodeNo→条码</code>、<code>workStationId→站点</code>、<code>createDate→过站时间</code>、<code>inputType→状态</code>。工单号与料号默认走下方「工单/料号联表」从工单主数据带出；未启用联表时，<code>workOrderStartId</code> 会作为工单号兜底。下面两条配置把值转成 HRMS 标准值。</p>
+    <div class="row g-2">
+      <div class="col-md-6"><label class="form-label small">站点映射(源值=HRMS站点编码)</label>
+        <input name="station_map" value="{{ cfg.get('station_map', '') }}" class="form-control form-control-sm">
+        <div class="form-text small">默认 <code>1542=CS-M1,1543=CS-M1</code>（回流焊）</div></div>
+      <div class="col-md-6"><label class="form-label small">状态映射(源值=状态码)</label>
+        <input name="status_map" value="{{ cfg.get('status_map', '') }}" class="form-control form-control-sm">
+        <div class="form-text small">默认 <code>1=OK,0=NG</code></div></div>
+      <div class="col-md-6"><label class="form-label small">兜底站点编码(源表无站点列时)</label>
+        <input name="db_station_code" value="{{ cfg.get('db_station_code', '') }}" class="form-control form-control-sm"></div>
+      <div class="col-md-6"><label class="form-label small">ODBC 驱动(SQL Server 用，留空自动探测)</label>
+        <input name="odbc_driver" value="{{ cfg.get('odbc_driver', '') }}" placeholder="如 ODBC Driver 17 for SQL Server" class="form-control form-control-sm"></div>
+    </div>
+
+    <h6 class="mt-4 mb-2">④ 工单 / 料号联表（OEE 维度）</h6>
+    <p class="text-muted small mb-2">启用后自动 LEFT JOIN 三级表，把<b>工单号</b>与<b>料号</b>带进过站流水，供 OEE 计算使用：<br>
+      <code>过站表.workOrderStartId → WorkOrderStartInfo.workOrderStartId → WorkOrderInfo.workOrderId → workOrder(工单号) / itemNo(料号)</code><br>
+      工单启动ID 会<b>单独存一列</b>（工单-批次维度），工单号列的口径可在下方切换（真工单号 / 工单启动ID），料号固定取 <code>itemNo</code>。<br>
+      仅对「按表名自动生成查询」生效；若已在上方写了自定义 SQL，请自行在 SQL 中 JOIN 并把列命名为 <code>workOrder</code>、<code>itemNo</code>。留空即用默认同名键。</p>
+    <div class="form-check mb-2">
+      <input class="form-check-input" type="checkbox" name="join_workorder" value="1" id="joinWoChk" {% if cfg.get('join_workorder') == '1' %}checked{% endif %}>
+      <label class="form-check-label small fw-bold" for="joinWoChk">启用工单/料号联表</label>
+    </div>
+    <div class="row g-2" id="woJoinFields">
+      <div class="col-md-6"><label class="form-label small">工单启动表(wo_start_table)</label>
+        <input name="wo_start_table" value="{{ cfg.get('wo_start_table', '') }}" class="form-control form-control-sm"></div>
+      <div class="col-md-6"><label class="form-label small">工单信息表(wo_info_table)</label>
+        <input name="wo_info_table" value="{{ cfg.get('wo_info_table', '') }}" class="form-control form-control-sm"></div>
+      <div class="col-md-4"><label class="form-label small">关联键：过站表↔启动表</label>
+        <input name="wo_start_key" value="{{ cfg.get('wo_start_key', '') }}" class="form-control form-control-sm"></div>
+      <div class="col-md-4"><label class="form-label small">关联键：启动表↔工单表</label>
+        <input name="wo_info_key" value="{{ cfg.get('wo_info_key', '') }}" class="form-control form-control-sm"></div>
+      <div class="col-md-4"><label class="form-label small">工单号列 / 料号列</label>
+        <input name="wo_order_col" value="{{ cfg.get('wo_order_col', '') }}" class="form-control form-control-sm" placeholder="工单号列">
+        <input name="wo_item_col" value="{{ cfg.get('wo_item_col', '') }}" class="form-control form-control-sm mt-1" placeholder="料号列"></div>
+      <div class="col-md-4"><label class="form-label small">工单列取值口径</label>
+        <select name="wo_order_source" class="form-select form-select-sm">
+          <option value="workOrder" {% if cfg.get('wo_order_source', 'workOrder') != 'startId' %}selected{% endif %}>真工单号（WorkOrderInfo.workOrder，如 005100000066）</option>
+          <option value="startId" {% if cfg.get('wo_order_source') == 'startId' %}selected{% endif %}>工单启动ID（workOrderStartId，如 51797）</option>
+        </select>
+        <div class="form-text small">无论选哪个，<b>工单启动ID都会单独存一列</b>，真工单号也可随时切回</div></div>
+    </div>
+
+    <h6 class="mt-4 mb-2">⑤ 查询范围守卫（防大表死锁）</h6>
+    <p class="text-muted small mb-2">所有查询都会强制限定范围，避免扫描整张表造成锁表/死锁：自动 SQL 与时间列生成 <code>WHERE 时间 between</code>；未写 <code>{since}</code> 占位符的自定义 SQL 会被强制包裹时间窗口（结果需含时间列）；行数上限在<b>数据库端</b>用 <code>TOP/LIMIT</code> 截断，而不是拉到内存后再截。</p>
+    <div class="row g-2">
+      <div class="col-md-4"><label class="form-label small">单次拉取行数上限(max_fetch_rows)</label>
+        <input name="max_fetch_rows" type="number" min="0" value="{{ cfg.get('max_fetch_rows', '50000') }}" class="form-control form-control-sm">
+        <div class="form-text small">默认 5 万行；0=不限制（仅限受控小表，大表慎用）</div></div>
+      <div class="col-md-4"><label class="form-label small">查询超时秒数(query_timeout_sec)</label>
+        <input name="query_timeout_sec" type="number" min="1" value="{{ cfg.get('query_timeout_sec', '60') }}" class="form-control form-control-sm">
+        <div class="form-text small">超时即放弃；SQL Server 同时作为等锁上限</div></div>
+      <div class="col-md-4"><label class="form-label small">SQL Server 无锁读取</label>
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="nolock" value="1" id="noLockChk" {% if cfg.get('nolock') == '1' %}checked{% endif %}>
+          <label class="form-check-label small" for="noLockChk">WITH (NOLOCK) + READ UNCOMMITTED（只读不阻塞写入，防死锁）</label>
+        </div></div>
+    </div>
+
+    <div class="form-check mt-3">
+      <input class="form-check-input" type="checkbox" name="auto" value="1" id="autoChk" {% if slot.auto %}checked{% endif %}>
+      <label class="form-check-label small" for="autoChk">保存后开启本数据源的自动同步（也可只用上方开关单独切换）</label>
+    </div>
+    <button name="action" value="save_config" class="btn btn-primary mt-3">保存配置</button>
+  </form>
+  <script>
+  (function(){
+    var chk=document.getElementById('joinWoChk'), flds=document.getElementById('woJoinFields');
+    if(!chk||!flds) return;
+    function toggle(){ flds.style.display=chk.checked?'flex':'none'; }
+    chk.addEventListener('change',toggle); toggle();
+  })();
+  </script>
+</div></div>
+
+<div class="card"><div class="card-header">③ 执行清洗与同步</div><div class="card-body">
+  <form method="post" class="row g-2 align-items-end">
+    <input type="hidden" name="slot" value="{{ slot.id }}">
+    <div class="col-md-3">
+      <label class="form-label small">本次最多处理行数（0=全部）</label>
+      <input type="number" name="limit" value="0" min="0" class="form-control form-control-sm">
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small">本次拉取近 N 天（0=按频率×2）</label>
+      <input type="number" name="days" value="0" min="0" class="form-control form-control-sm">
+    </div>
+    <div class="col-md-6">
+      <button name="action" value="preview" class="btn btn-outline-primary btn-sm">🧪 演练清洗（不写库）</button>
+      <button name="action" value="apply" class="btn btn-primary btn-sm"
+              onclick="return confirm('确认把 {{ slot.name }} 清洗后的数据正式同步到原始流水？')">▶ 正式同步到原始流水</button>
+      <span class="text-muted small ms-2">演练先核对清洗效果，确认无误再正式同步；重复流水按幂等键自动跳过。</span>
+    </div>
+  </form>
+</div></div>
+
+<div class="card"><div class="card-header">⑤ 最近执行记录</div><div class="card-body p-0">
+<table class="table table-sm mb-0"><thead><tr><th>时间</th><th>操作人</th><th>结果</th></tr></thead><tbody>
+{% for l in logs %}<tr><td>{{ l.created_at[5:16] if l.created_at else '' }}</td>
+  <td>{{ l.operator }}</td><td>{{ l.message }}</td></tr>
+{% else %}<tr><td colspan="3" class="text-center text-muted">暂无执行记录</td></tr>{% endfor %}
+</tbody></table>
+<div class="px-3">
+{% include '_pager.html' %}
+</div>
+</div></div>
+
+{% endif %}
+
+<div class="card"><div class="card-header">使用说明</div><div class="card-body small text-muted">
+  <p class="mb-1">• 数据库配置已合并到本页「② 数据源配置」，左侧不再单独显示「数据源配置」页签。可新增多个数据源，每个数据源有独立的连接参数、字段映射、自动开关、同步周期和执行记录，方便预留给不同数据库。</p>
+  <p class="mb-1">• <b>自动同步</b>：开启后系统按该数据源的「同步频率」周期执行正式同步；关闭时不启动自动同步，仍可手动演练/同步。自动任务每分钟检查一次是否到期，修改配置即时生效，无需重启服务。</p>
+  <p class="mb-1">• 数据栏目调用项目根目录的独立脚本 <code>data_clean_sync.py</code>：连接外部数据库读取过站数据 → 清洗（列别名归一、空值/站点白名单/时间格式校验、未来时间过滤、批次内去重）→ 按 <code>dedup_key</code> 幂等写入 <code>prod_flow_raw</code>。</p>
+  <p class="mb-1">• <b>改清洗规则</b>：编辑脚本里的 <code>FIELD_ALIASES</code>（列名别名）和 <code>clean_frame()</code>（清洗流水线），保存即生效，无需重启服务。</p>
+  <p class="mb-0">• 配置项 <code>clean_script</code> / <code>clean_timeout</code> / <code>clean_limit</code> 控制脚本路径（须在 HRMS 目录内）、超时与单次行数；脚本须输出 <code>CLEAN_SYNC_RESULT_JSON: {...}</code> 作为最后一行。</p>
+</div></div>
+{% endblock %}

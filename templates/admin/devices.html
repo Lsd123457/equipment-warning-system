@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+{% block title %}设备台账{% endblock %}
+{% block heading %}设备台账（设备挂线体，安灯发起时可选）{% endblock %}
+{% block content %}
+<div class="row"><div class="col-md-4">
+<div class="card"><div class="card-header">新增设备</div><div class="card-body">
+<form method="post">
+  <div class="mb-2"><label class="form-label small">设备编号</label><input name="code" class="form-control form-control-sm" required placeholder="如 NXT-01"></div>
+  <div class="mb-2"><label class="form-label small">设备名称</label><input name="name" class="form-control form-control-sm"></div>
+  <div class="mb-2"><label class="form-label small">所属线体</label>
+    <select name="line_id" class="form-select form-select-sm" required><option value="">请选择</option>
+    {% for l in lines %}<option value="{{ l.id }}">{{ l.code }} - {{ l.name }}</option>{% endfor %}</select>
+    <div class="form-text small">安灯发起时先选线体，再从该线体下选设备。</div>
+  </div>
+  <div class="mb-2"><label class="form-label small">设备负责人（安灯呼叫对象默认带出）</label>
+    <select name="owner_user_id" class="form-select form-select-sm"><option value="">不指定</option>
+    {% for u in users %}<option value="{{ u.id }}">{{ u.real_name }}（{{ u.username }}） - {{ u.dept }}</option>{% endfor %}</select>
+    <div class="form-text small">发起页选设备后自动带出此人，允许改选其他人员。</div>
+  </div>
+  <div class="form-check mb-2 small"><input class="form-check-input" type="checkbox" name="active" id="ac" checked><label class="form-check-label" for="ac">启用</label></div>
+  <button class="btn btn-sm btn-primary">新增设备</button>
+</form>
+</div></div>
+</div><div class="col-md-8">
+<div class="card"><div class="card-header">设备列表</div>
+  <table class="table table-sm mb-0"><thead><tr><th>编号</th><th>名称</th><th>所属线体</th><th>所属站点</th><th>负责人</th><th>状态</th><th>操作</th></tr></thead><tbody>
+  {% for d in rows %}
+  <tr><td>{{ d.code }}</td><td>{{ d.name }}</td>
+  <td>{% if d.line_code %}{{ d.line_code }} - {{ d.line_name }}{% else %}-{% endif %}</td>
+  <td>{% if d.station_code %}<span class="badge text-bg-secondary">{{ d.station_code }}</span>{% else %}-{% endif %}</td>
+  <td>{{ d.owner_name or '-' }}</td>
+  <td>{{ '启用' if d.active else '停用' }}</td>
+  <td><a href="/admin/device/{{ d.id }}" class="btn btn-sm btn-outline-primary">编辑</a>
+  <form method="post" action="/admin/device/{{ d.id }}/delete" style="display:inline" onsubmit="return confirm('确认删除该设备？');"><button class="btn btn-sm btn-outline-danger">删除</button></form></td></tr>
+  {% else %}
+  <tr><td colspan="7" class="text-center text-muted">暂无设备</td></tr>
+  {% endfor %}
+</tbody></table></div>
+</div></div>
+{% endblock %}

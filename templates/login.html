@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>登录 - HRMS</title>
+<link href="/static/css/bootstrap.min.css" rel="stylesheet">
+<style>body{background:#1f2d3d;display:flex;align-items:center;justify-content:center;height:100vh;font-family:"Microsoft YaHei",sans-serif}
+.login-card{width:380px;background:#fff;border-radius:12px;padding:34px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+.login-logo{display:block;margin:0 auto 14px;height:34px;width:auto}
+.login-card h3{text-align:center;margin-bottom:6px}.login-card p{text-align:center;color:#888;margin-bottom:24px}
+.login-err{background:#fff5f5;color:#c53030;border-radius:6px;padding:8px 12px;margin-bottom:14px;font-size:13px;text-align:center}</style>
+</head><body>
+<div class="login-card">
+  <img class="login-logo" src="/static/brand/logo.svg" alt="DEMO HRMS">
+  <h3>HRMS</h3><p>停机分析与安灯管理系统</p>
+  {% if err %}<div class="login-err">{{ err }}</div>{% endif %}
+  <form method="post">
+    <input type="hidden" name="next" value="{{ nxt }}">
+    <div class="mb-3"><label class="form-label">账号</label><input name="username" class="form-control" required autofocus></div>
+    <div class="mb-3"><label class="form-label">密码</label><input type="password" name="password" class="form-control" required></div>
+    <button class="btn btn-primary w-100">登录</button>
+  </form>
+</div></body></html>

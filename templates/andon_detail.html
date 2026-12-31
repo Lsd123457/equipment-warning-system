@@ -1,0 +1,79 @@
+{% extends 'base.html' %}
+{% block title %}安灯详情{% endblock %}
+{% block heading %}安灯工单 {{ t.ticket_no }}{% endblock %}
+{% block content %}
+<div class="row">
+<div class="col-md-7">
+  <div class="card"><div class="card-header d-flex justify-content-between"><span>工单信息</span>
+    <span class="badge {{ ANDON_BADGE.get(t.status, 'bg-secondary') }}">{{ ANDON_STATUS.get(t.status, t.status) }}</span></div>
+  <div class="card-body small">
+    <p><b>线体：</b>{{ t.line_code }}　<b>设备：</b>{{ t.device_code or '-' }}　<b>类型：</b>{{ t.call_type }}　<b>优先级：</b>{{ prio_cn }}</p>
+    <p><b>呼叫人：</b>{{ t.caller }}　<b>呼叫对象：</b>{{ t.callee_name }}　<b>处理人：</b>{{ t.handler_name or '-' }}　<b>闭环人：</b>{{ t.closer or '-' }}</p>
+    <p><b>问题描述：</b>{{ t.description }}</p>
+    <p><b>发起：</b>{{ t.created_at }}　
+       <b>确认恢复：</b>{{ t.recovered_at or '-' }}　
+       <b>停机时长：</b>{{ d_dur|min1 }} 分钟</p>
+    <p class="text-muted">停机时长口径：发起 → 确认恢复；闭环操作不再改变停机时间。</p>
+    <p><b>关联停机记录：</b>{% if d %}<a href="/downtime/{{ d.id }}">{{ d.slice_code }}（{{ d_dur|min1 }} 分钟）</a>　状态：<b>{{ SLICE_STATUS.get(d.status, d.status) }}</b>{% else %}-{% endif %}</p>
+  </div></div>
+
+  <div class="card"><div class="card-header d-flex justify-content-between"><span>归因与改善（停机记录）</span>
+    <span class="small">{{ SLICE_STATUS.get(d.status, d.status) if d else '-' }}</span></div>
+  <div class="card-body">
+  {% if not d %}
+    <p class="text-muted mb-0">未关联停机记录。</p>
+  {% elif not slice_editable %}
+    <div class="alert alert-warning py-2 small mb-0">停机记录已关闭，除管理员外不可再修改归因、改善对策及状态。</div>
+  {% else %}
+    <p class="small mb-2">停机记录尚未关闭，可前往停机详情页完成归因、改善对策与状态流转。</p>
+    <a href="/downtime/{{ d.id }}" class="btn btn-sm btn-outline-primary">前往归因填报</a>
+  {% endif %}
+  </div></div>
+
+  <div class="card"><div class="card-header">状态流转</div><div class="card-body">
+    {% if not can_act %}
+      <p class="text-muted mb-0">工单已闭环，无可用操作。</p>
+    {% elif not can('andon:handle') %}
+      <p class="text-muted mb-0">当前账号无安灯处理权限（andon:handle），仅可查看。</p>
+    {% else %}
+      <form method="post" class="d-flex gap-2 align-items-center">
+        {% if t.status == 'calling' %}
+          <button name="action" value="accept" class="btn btn-sm btn-success">接单</button>
+        {% elif t.status == 'accepted' %}
+          <button name="action" value="process" class="btn btn-sm btn-warning">开始处理</button>
+        {% elif t.status == 'processing' %}
+          <button name="action" value="recover" class="btn btn-sm btn-info text-dark">确认恢复</button>
+        {% elif t.status == 'recovered' %}
+          <button name="action" value="close" class="btn btn-sm btn-primary">闭环</button>
+        {% endif %}
+        <span class="text-muted small">
+          {% if t.status == 'calling' %}确认已收到呼叫并接单，响应超时计时停止。{% elif t.status == 'accepted' %}开始处理，进入处理时限。{% elif t.status == 'processing' %}设备恢复后确认恢复，停机时长截止到此刻。{% elif t.status == 'recovered' %}确认处理后闭环，同时关闭关联停机记录。{% endif %}
+        </span>
+      </form>
+    {% endif %}
+  </div></div>
+</div>
+<div class="col-md-5">
+  <div class="card"><div class="card-header">响应时限与升级链（{{ prio_cn }}）</div><div class="card-body small">
+    <p class="mb-1">时间系数 <b>×{{ factor }}</b>（较基准缩减 {{ reduce_pct }}%）；响应时间与升级时间同比例。</p>
+    <table class="table table-sm mb-2">
+      <thead><tr><th>场景</th><th>时限(分)</th><th>升级对象</th></tr></thead><tbody>
+      {% for nm, lim, who in esc %}<tr><td>{{ nm }}</td><td>{{ lim }}</td><td>{{ who }}</td></tr>{% endfor %}
+    </tbody></table>
+    <p class="text-muted mb-0">发起通知对象：{{ t.callee_name or '-' }}；呼叫对象默认取设备负责人，可手动改选，响应升级随之变化。</p>
+  </div></div>
+
+  <div class="card"><div class="card-header">通知记录</div><div class="card-body" style="max-height:420px;overflow:auto">
+    {% for l in logs %}
+    <div class="small border-bottom py-1">
+      <span class="badge {% if l.result == '成功' %}bg-success{% else %}bg-danger{% endif %}">{{ l.result }}</span>
+      {{ l.scene }} / {{ l.channel }} → {{ l.receiver }}<br>
+      <span class="text-muted">{{ l.time }} </span>
+    </div>
+    {% else %}
+    <p class="text-muted small mb-0">暂无通知记录</p>
+    {% endfor %}
+  </div></div>
+</div>
+</div>
+{% endblock %}

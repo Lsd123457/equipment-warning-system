@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>数据大屏</title>
+<link rel="stylesheet" href="/static/css/bootstrap/bootstrap.min.css">
+<style>
+  html,body{margin:0;padding:0;height:100%;overflow:hidden}
+  body {
+    background-image: url('/static/img/bg-2.png');
+    background-size: 100% 100%; background-repeat: no-repeat; height: 100%;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+  }
+  /* 关键：给最外层容器确定高度，否则下面 .row(90%) / .col(100%) / .panel(33%) 的
+     百分比高度链会在标准模式下全部塌陷成 auto，echarts 容器高度变 0 → 图表不显示 */
+  .container-fluid { height:100vh; }
+  .row_fluid { height:8%; }
+  #container_0 { height: 100%; background-image: url('/static/img/h.png'); background-size: 100% 100%; background-repeat: no-repeat; }
+  .panel-lr { height: 33%; background-image: url('/static/img/3.png'); background-size: 100% 100%; background-repeat: no-repeat; margin-bottom: 10px; position: relative; }
+  #container_l1,#container_l2,#container_l3,#container_r1,#container_r2,#container_r3 { width:100%; height:100%; }
+  #container_m1 { height: 20%; color: rgba(255,255,255,.7); }
+  #container_m1_1,#container_m1_2,#container_m1_3,#container_m1_4 { height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; background-image: url('/static/img/2.png'); background-size:90%; background-position:center; background-repeat:no-repeat; text-align:center; }
+  .kpi-label { margin:0 0 4px; font-size:13px; line-height:1.2; color:rgba(255,255,255,.75); }
+  .kpi-value { margin:0; font-size:24px; line-height:1.2; font-weight:bold; color:#17c0ff; white-space:nowrap; }
+  .panel-m { height: 40%; margin-bottom: 10px; background-image: url('/static/img/1.png'); background-size:100% 100%; background-repeat:no-repeat; position:relative; }
+  #container_m2 { width:100%; height:100%; }
+  .board-wrap { width:100%; height:100%; padding: 32px 12px 10px; box-sizing:border-box; }
+  .board-title { position:absolute; top:8px; left:3%; color:#17c0ff; font-size:14px; font-weight:bold; line-height:1; white-space:nowrap; }
+  .board-head,.board-row { display:flex; align-items:center; font-size:11px; color:rgba(255,255,255,.8); }
+  .board-head { background:rgba(0,0,0,.3); color:#00ffff; font-weight:bold; }
+  .board-row.odd { background:rgba(255,255,255,.08); }
+  .board-row.even { background:rgba(0,0,0,.35); }
+  .board-head > div,.board-row > div { flex:1; padding:3px 6px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .board-body { overflow:hidden; }
+  .screen-back { position:fixed; top:10px; left:12px; z-index:9999; color:#fff; background:rgba(0,0,0,.35); border:1px solid rgba(255,255,255,.3); border-radius:6px; padding:4px 12px; font-size:13px; text-decoration:none; }
+  .screen-back:hover { background:rgba(0,0,0,.55); color:#fff; }
+  #right_menu { position:fixed; display:none; z-index:10000; background:rgba(20,30,50,.97); border:1px solid rgba(255,255,255,.2); border-radius:4px; list-style:none; margin:0; padding:4px 0; color:#cfe3ff; font-size:13px; max-height:70vh; overflow:auto; }
+  #right_menu li { padding:4px 14px; cursor:pointer; white-space:nowrap; }
+  #right_menu li:hover { background:rgba(255,255,255,.15); }
+  #right_menu li.active { color:#17c0ff; font-weight:bold; }
+  #right_menu li.head { color:#7fb0e0; cursor:default; }
+  #right_menu li.head:hover { background:none; }
+  .loading { position:fixed; inset:0; z-index:9998; display:flex; align-items:center; justify-content:center; color:#17c0ff; font-size:18px; background:rgba(0,0,0,.35); }
+</style>
+</head>
+<body>
+<a class="screen-back" href="/dashboard">‹ 返回系统</a>
+<div id="loading" class="loading">数据加载中…</div>
+<div class="container-fluid">
+  <div class="row_fluid"><div id="container_0" class="col-12"></div></div>
+  <div class="row" style="height:90%">
+    <div class="col-3" style="height:100%">
+      <div class="panel-lr"><div id="container_l1"></div></div>
+      <div class="panel-lr"><div id="container_l2"></div></div>
+      <div class="panel-lr"><div id="container_l3"></div></div>
+    </div>
+    <div class="col-6" style="height:100%">
+      <div class="row" id="container_m1">
+        <div class="col-3" id="container_m1_1"></div>
+        <div class="col-3" id="container_m1_2"></div>
+        <div class="col-3" id="container_m1_3"></div>
+        <div class="col-3" id="container_m1_4"></div>
+      </div>
+      <div class="panel-m"><div id="container_m2"></div></div>
+      <div class="panel-m"><div id="container_m3"></div></div>
+    </div>
+    <div class="col-3" style="height:100%">
+      <div class="panel-lr"><div id="container_r1"></div></div>
+      <div class="panel-lr"><div id="container_r2"></div></div>
+      <div class="panel-lr"><div id="container_r3"></div></div>
+    </div>
+  </div>
+
+  <ul id="right_menu" style="width:170px">
+    <li class="head">右键切换主题</li>
+    <li data-theme="infographic" class="">infographic</li><li data-theme="macarons" class="">macarons</li><li data-theme="roma" class="">roma</li><li data-theme="shine" class="">shine</li><li data-theme="walden" class="">walden</li><li data-theme="westeros" class="active">westeros</li><li data-theme="wonderland" class="">wonderland</li><li data-theme="vintage" class="">vintage</li><li data-theme="purple-passion" class="">purple-passion</li><li data-theme="chalk" class="">chalk</li><li data-theme="dark" class="">dark</li><li data-theme="essos" class="">essos</li>
+  </ul>
+</div>
+
+<script src="/static/js/echarts/echarts.min.js"></script>
+<script src="/static/theme/js/westeros.js"></script>
+<script>
+(function () {
+  "use strict";
+  var THEME = "westeros";
+  var DATA_URL = "/api/screen-data";
+  var REFRESH_MS = 30000;          // 统一刷新间隔：30s（原来每个图表 1s）
+  var charts = {};                  // echarts 实例只创建一次
+
+  // ---------- 通用 ----------
+  function axisStyle() {
+    return {
+      axisLine: { lineStyle: { color: "rgba(255,255,255,.25)" } },
+      axisLabel: { color: "rgba(255,255,255,.75)", fontSize: 9 },
+      splitLine: { lineStyle: { color: "rgba(255,255,255,.08)" } }
+    };
+  }
+  function title(text) {
+    return { text: text, left: "4%", top: "8%", textStyle: { fontSize: 13, color: "#cfe3ff" } };
+  }
+  function initChart(id) {
+    if (charts[id]) return charts[id];
+    var el = document.getElementById(id);
+    if (!el) return null;
+    charts[id] = echarts.init(el, THEME);
+    window.addEventListener("resize", function () { charts[id].resize(); });
+    return charts[id];
+  }
+  function setChart(id, option) {
+    var c = initChart(id);
+    if (c) c.setOption(option, true);   // notMerge，避免残留旧系列
+  }
+  function ensureChartHeight() {
+    // 顶部标题栏 + 主体，保证 echarts 容器有明确高度
+    var vr = document.querySelector('.row[style*="90%"]');
+    if (vr && vr.clientHeight && !vr.style.height) vr.style.height = (document.body.clientHeight * 0.9) + 'px';
+  }
+
+  // ---------- 通用滚动表格（替代原 Vue + dv.js，减少 380KB 依赖和定时器） ----------
+  function renderBoard(containerId, titleText, headers, rows, opts) {
+    var el = document.getElementById(containerId);
+    if (!el) return;
+    opts = opts || {};
+    var html = '<div class="board-title">' + titleText + '</div><div class="board-wrap">';
+    html += '<div class="board-head">' + headers.map(function (h) { return '<div>' + h + '</div>'; }).join('') + '</div>';
+    html += '<div class="board-body">';
+    var shown = (rows || []).slice(0, opts.rowNum || 8);
+    shown.forEach(function (r, i) {
+      html += '<div class="board-row ' + (i % 2 ? 'odd' : 'even') + '">' +
+        r.map(function (cell) { return '<div>' + (cell == null ? '' : cell) + '</div>'; }).join('') + '</div>';
+    });
+    html += '</div></div>';
+    el.innerHTML = html;
+  }
+
+  // ---------- 各图表绘制 ----------
+  function drawKpi(d) {
+    var k = d.kpi || [];
+    var labels = ["产出(M)", "点数(M)", "达成率(M)", "良率(M)"];
+    var ids = ["container_m1_1", "container_m1_2", "container_m1_3", "container_m1_4"];
+    ids.forEach(function (id, i) {
+      var el = document.getElementById(id);
+      if (el) el.innerHTML = '<p class="kpi-label">' + labels[i] + '</p><p class="kpi-value">' + (k[i] != null ? k[i] : '-') + '</p>';
+    });
+  }
+
+  function drawAoiNg(d) {
+    var data = d.aoi_ng || [];
+    setChart("container_l1", {
+      title: title("AOI NG Top"),
+      tooltip: { trigger: "item", formatter: "{b}: {c} ({d}%)" },
+      legend: { orient: "vertical", left: "3%", top: "32%", data: data.map(function (x) { return x.name; }),
+                textStyle: { color: "rgba(255,255,255,.7)", fontSize: 9 } },
+      series: [{ type: "pie", radius: ["35%", "58%"], center: ["60%", "55%"],
+                label: { color: "rgba(255,255,255,.8)", fontSize: 9 }, data: data }]
+    });
+  }
+
+  function drawDailyOutput(d) {
+    var data = d.daily_output || [];
+    var a = axisStyle();
+    setChart("container_l2", {
+      title: title("日产出趋势"),
+      tooltip: { trigger: "axis" },
+      grid: { left: "2%", right: "3%", top: "22%", bottom: "6%", containLabel: true },
+      xAxis: Object.assign({ type: "category", data: data.map(function (x) { return x.name; }) }, a),
+      yAxis: Object.assign({ type: "value" }, a),
+      series: [{ name: "产出", type: "line", smooth: true, data: data.map(function (x) { return x.value; }),
+                label: { show: true, fontSize: 8, color: "rgba(255,255,255,.7)" } }]
+    });
+  }
+
+  function drawTempHumidity(d) {
+    var data = d.temp_humidity || {};
+    var labels = ((data.xAxis || {}).data) || [];
+    var series = data.series || [];
+    var a = axisStyle();
+    var names = ["温度", "湿度"];
+    var seriesOpt = series.map(function (s, i) {
+      return { name: names[i] || ("系列" + (i + 1)), type: "line", yAxisIndex: 0, smooth: true,
+               data: s.data || [], markPoint: { symbolSize: 28, label: { fontSize: 8 },
+               data: [{ type: "max", name: "Max" }, { type: "min", name: "Min" }] } };
+    });
+    setChart("container_r1", {
+      title: title("温湿度(10H)"),
+      tooltip: { trigger: "axis" },
+      legend: { data: names, right: "6%", top: "8%", textStyle: { color: "rgba(255,255,255,.75)", fontSize: 9 } },
+      grid: { left: "2%", right: "3%", top: "26%", bottom: "6%", containLabel: true },
+      xAxis: Object.assign({ type: "category", data: labels }, a),
+      yAxis: Object.assign({ type: "value", scale: true }, a),
+      series: seriesOpt
+    });
+  }
+
+  function drawThrowRate(d) {
+    var data = d.throw_rate || [];
+    var a = axisStyle();
+    setChart("container_r2", {
+      title: title("抛料率(‰)"),
+      tooltip: { trigger: "axis" },
+      grid: { left: "2%", right: "4%", top: "22%", bottom: "6%", containLabel: true },
+      xAxis: Object.assign({ type: "category", data: data.map(function (x) { return x.name; }) }, a),
+      yAxis: Object.assign({ type: "value", scale: true }, a),
+      series: [{ name: "抛料率‰", type: "line", smooth: true,
+                label: { show: true, fontSize: 8, color: "rgba(255,255,255,.7)" },
+                data: data.map(function (x) { return { value: x.value, itemStyle: x.itemStyle }; }),
+                markLine: { silent: true, symbol: "none", lineStyle: { color: "red" },
+                            data: [{ yAxis: 4 }, { yAxis: 5 }] } }]
+    });
+  }
+
+  function drawHourlyOutput(d) {
+    var data = d.hourly_output || {};
+    var labels = ((data.xAxis || {}).data) || [];
+    var ss = data.series || [];
+    var a = axisStyle();
+    var names = ["Mounter", "AOI", "SPI"];
+    var types = ["bar", "line", "line"];
+    var seriesOpt = ss.map(function (s, i) {
+      return { name: names[i] || ("系列" + (i + 1)), type: types[i] || "line",
+               data: s.data || [], label: { fontSize: 8 } };
+    });
+    setChart("container_m2", {
+      title: title("产量时段分析"),
+      tooltip: { trigger: "axis" },
+      legend: { data: names, right: "6%", top: "8%", textStyle: { color: "rgba(255,255,255,.75)", fontSize: 9 } },
+      grid: { left: "2%", right: "3%", top: "26%", bottom: "6%", containLabel: true },
+      xAxis: Object.assign({ type: "category", data: labels }, a),
+      yAxis: Object.assign({ type: "value", scale: true }, a),
+      series: seriesOpt
+    });
+  }
+
+  function drawTables(d) {
+    renderBoard("container_m3", "Message Push", ["消息"],
+      (d.messages || []).map(function (r) { return [Array.isArray(r) ? r[0] : r]; }), { rowNum: 6 });
+    renderBoard("container_r3", "联系人", ["姓名", "岗位", "联系方式"], d.contacts || [], { rowNum: 8 });
+    renderBoard("container_l3", "在制 WIP", ["产品料号", "站点", "数量"], d.wip || [], { rowNum: 8 });
+  }
+
+  function render(d) {
+    drawKpi(d);
+    drawAoiNg(d);
+    drawDailyOutput(d);
+    drawTempHumidity(d);
+    drawThrowRate(d);
+    drawHourlyOutput(d);
+    drawTables(d);
+  }
+
+  function renderHeader() {
+    var el = document.getElementById("container_0");
+    if (el) el.innerHTML = '<h3 align="center" style="color:#fff;font-weight:bold;transform:translateY(26%)">HRMS 数据看板　' +
+      new Date().toLocaleTimeString('zh', { hour12: false }) + '</h3>';
+  }
+
+  function load() {
+    return fetch(DATA_URL, { credentials: "same-origin" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (d) { render(d); document.getElementById("loading").style.display = "none"; })
+      .catch(function (e) {
+        var l = document.getElementById("loading");
+        if (l) l.textContent = "数据加载失败：" + e.message;
+      });
+  }
+
+  // ---------- 右键主题切换 ----------
+  (function () {
+    var menu = document.getElementById("right_menu");
+    document.documentElement.oncontextmenu = function (e) {
+      e = e || window.event;
+      var w = 170;
+      if (e.clientX + w < document.documentElement.clientWidth) { menu.style.left = e.clientX + "px"; menu.style.right = "auto"; }
+      else { menu.style.right = (document.documentElement.clientWidth - e.clientX) + "px"; menu.style.left = "auto"; }
+      menu.style.top = e.clientY + "px";
+      menu.style.display = "block";
+      return false;
+    };
+    document.documentElement.onclick = function () { menu.style.display = "none"; };
+    Array.prototype.forEach.call(menu.querySelectorAll("li[data-theme]"), function (li) {
+      li.onclick = function (ev) {
+        ev.stopPropagation();
+        var t = li.getAttribute("data-theme");
+        if (t === THEME) return;
+        location.href = location.pathname + "?theme=" + encodeURIComponent(t);
+      };
+    });
+  })();
+
+  // ---------- 启动 ----------
+  ensureChartHeight();
+  renderHeader();
+  setInterval(renderHeader, 1000);
+  load();
+  setInterval(load, REFRESH_MS);
+})();
+</script>
+</body>
+</html>

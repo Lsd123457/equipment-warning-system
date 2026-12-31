@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% block title %}班组资料{% endblock %}
+{% block heading %}班组资料{% endblock %}
+{% block content %}
+<div class="row"><div class="col-md-4">
+<div class="card"><div class="card-header">{% if edit_row %}编辑{% else %}新增{% endif %}</div><div class="card-body">
+<form method="post" action="{% if edit_row %}/admin/basic/teams/{{ edit_row.id }}/edit{% else %}/admin/basic/teams{% endif %}">
+  <div class="mb-2">
+    <label class="form-label small">班组名称</label>
+    <input name="name" value="{{ edit_row.name if edit_row else '' }}" class="form-control form-control-sm">
+  </div>
+  <div class="mb-2">
+    <label class="form-label small">责任部门</label>
+    <input name="dept" value="{{ edit_row.dept if edit_row else '' }}" class="form-control form-control-sm">
+  </div>
+  <button class="btn btn-sm btn-primary">{% if edit_row %}保存{% else %}新增{% endif %}</button>
+  {% if edit_row %}<a href="/admin/basic/teams" class="btn btn-sm btn-secondary">取消</a>{% endif %}
+</form>
+</div></div>
+</div><div class="col-md-8">
+<div class="card"><div class="card-header">列表</div><table class="table table-sm mb-0"><thead><tr>
+  <th>班组名称</th><th>责任部门</th><th>操作</th></tr></thead><tbody>
+{% for r in rows %}<tr>
+  <td>{{ r.name }}</td>
+  <td>{{ r.dept }}</td>
+  <td><a href="/admin/basic/teams/{{ r.id }}/edit" class="btn btn-sm btn-link">编辑</a>
+    <form method="post" action="/admin/basic/teams/{{ r.id }}/delete" onsubmit="return confirm('确认删除？')" class="d-inline"><button class="btn btn-sm btn-link text-danger">删除</button></form></td>
+</tr>{% else %}<tr><td colspan="3" class="text-center text-muted">暂无数据</td></tr>{% endfor %}
+</tbody></table></div>
+</div></div>
+{% endblock %}

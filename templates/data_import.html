@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% block title %}文件导入{% endblock %}
+{% block heading %}过站流水文件导入{% endblock %}
+{% block content %}
+{% if result %}
+<div class="card"><div class="card-header">本次导入结果</div><div class="card-body small">
+  读取 <b>{{ result.total }}</b> 行　新增 <b>{{ result.added }}</b> 条　跳过重复 <b>{{ result.skipped }}</b> 条　无效 <b>{{ result.invalid }}</b> 条　自动判定新增停机 <b>{{ result.slices }}</b> 条
+</div></div>
+{% endif %}
+<div class="row"><div class="col-md-5">
+<div class="card"><div class="card-header">上传文件</div><div class="card-body">
+<form method="post" enctype="multipart/form-data">
+  <div class="mb-3"><label class="form-label">选择文件（.csv / .txt / .xlsx）</label>
+    <input type="file" name="file" class="form-control" accept=".csv,.txt,.xlsx" required></div>
+  <div class="mb-3"><label class="form-label">CSV/TXT 分隔符</label>
+    <input name="sep" value="," class="form-control" placeholder="逗号用 , 制表符填写制表符"></div>
+  <hr><p class="small text-muted">字段映射：右侧填写文件中对应的列名。至少需映射“站点编码”和“过站时间”。</p>
+  <div class="mb-2 row"><label class="col-sm-5 col-form-label small">站点编码</label>
+    <div class="col-sm-7"><input name="map_station_code" class="form-control form-control-sm" value="station_code" placeholder="站点编码/站点/station/station_code"></div></div>
+  <div class="mb-2 row"><label class="col-sm-5 col-form-label small">过站时间</label>
+    <div class="col-sm-7"><input name="map_event_time" class="form-control form-control-sm" value="event_time" placeholder="过站时间/时间/event_time/time/timestamp"></div></div>
+  <div class="mb-2 row"><label class="col-sm-5 col-form-label small">过站条码</label>
+    <div class="col-sm-7"><input name="map_barcode" class="form-control form-control-sm" value="barcode" placeholder="条码/过站条码/barcode/sn"></div></div>
+  <div class="mb-2 row"><label class="col-sm-5 col-form-label small">状态码</label>
+    <div class="col-sm-7"><input name="map_status_code" class="form-control form-control-sm" value="status_code" placeholder="状态码/状态/status/status_code"></div></div>
+  <div class="mb-2 row"><label class="col-sm-5 col-form-label small">设备号</label>
+    <div class="col-sm-7"><input name="map_device_no" class="form-control form-control-sm" value="device_no" placeholder="设备号/设备/device/device_no"></div></div>
+  <div class="mb-2 row"><label class="col-sm-5 col-form-label small">工单</label>
+    <div class="col-sm-7"><input name="map_work_order" class="form-control form-control-sm" value="work_order" placeholder="工单/工单号/work_order/wo"></div></div>
+  <div class="mb-2 row"><label class="col-sm-5 col-form-label small">产品料号</label>
+    <div class="col-sm-7"><input name="map_product_code" class="form-control form-control-sm" value="product_code" placeholder="料号/产品料号/product/product_code"></div></div>
+  <button class="btn btn-primary mt-3">开始导入</button>
+</form>
+</div></div>
+</div>
+<div class="col-md-7">
+<div class="card"><div class="card-header">说明</div><div class="card-body small">
+  <ol>
+    <li>导入前请先在「管理后台 → 站点与阈值」维护站点主数据，文件中站点编码必须存在。</li>
+    <li>时间支持 <code>YYYY-MM-DD HH:MM:SS</code> 等常见格式。</li>
+    <li>相同站点 + 条码 + 过站时间 视为重复流水，自动跳过不重复入库。</li>
+    <li>导入后到「停机记录」点击 <b>重新判定停机</b> 生成异常停机时段。</li>
+  </ol>
+  <p class="text-muted">当前启用站点：{% for s in stations %}{{ s.code }}　{% endfor %}</p>
+</div></div>
+</div></div>
+{% endblock %}

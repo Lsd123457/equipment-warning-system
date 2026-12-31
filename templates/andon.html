@@ -1,0 +1,77 @@
+{% extends 'base.html' %}
+{% block title %}安灯工单{% endblock %}
+{% block heading %}安灯工单{% endblock %}
+{% block content %}
+<div class="card"><div class="card-header">安灯异常原因统计（近 30 天，按呼叫类型）</div>
+<table class="table table-sm mb-0"><thead><tr><th>异常原因</th><th>次数</th><th>累计停机(分)</th><th>平均停机(分)</th><th>未闭环</th></tr></thead><tbody>
+{% for s in stats %}
+<tr><td>{{ s.name }}</td><td>{{ s.count }}</td><td>{{ s.total }}</td><td>{{ s.avg }}</td><td>{{ s.open }}</td></tr>
+{% else %}
+<tr><td colspan="5" class="text-center text-muted">暂无安灯工单</td></tr>
+{% endfor %}
+</tbody></table></div>
+
+<div class="card"><div class="card-header d-flex justify-content-between">
+  <span>工单列表 <span class="head-badge{% if not open_cnt %} zero{% endif %}" title="待处理（未闭环）工单数">待处理 {{ open_cnt }}</span></span>
+  <a href="/andon/new" class="btn btn-sm btn-primary">+ 发起安灯</a>
+</div>
+<div class="card-body pb-0">
+  <form method="get" class="row g-2 align-items-end" id="filterForm">
+    <input type="hidden" name="all" id="rangeAll" value="{{ all_flag }}">
+    <div class="col-md-2">
+      <label class="form-label small">开始日期</label>
+      <input type="date" name="start_date" value="{{ start }}" onchange="document.getElementById('rangeAll').value=''" class="form-control form-control-sm">
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small">结束日期</label>
+      <input type="date" name="end_date" value="{{ end }}" onchange="document.getElementById('rangeAll').value=''" class="form-control form-control-sm">
+    </div>
+    <div class="col-md-2"><select name="status" class="form-select form-select-sm">
+      <option value="">全部状态（{{ counts.all }}）</option>
+      <option value="open" {% if status == 'open' %}selected{% endif %}>未闭环（{{ counts.open }}）</option>
+      {% for k in ['calling', 'accepted', 'processing', 'recovered', 'closed'] %}
+      <option value="{{ k }}" {% if status == k %}selected{% endif %}>{{ ANDON_STATUS[k] }}（{{ counts.get(k, 0) }}）</option>
+      {% endfor %}
+    </select></div>
+    <div class="col-md-2"><select name="overdue" class="form-select form-select-sm">
+      <option value="">全部（不限逾期）</option>
+      <option value="1" {% if overdue == '1' %}selected{% endif %}>仅待处理/逾期</option>
+    </select></div>
+    <div class="col-md-2"><button class="btn btn-sm btn-primary">筛选</button></div>
+    <div class="col-md-7 text-muted small">
+      呼叫中 <b class="text-danger">{{ counts.get('calling', 0) }}</b> ·
+      已接单 <b>{{ counts.get('accepted', 0) }}</b> ·
+      处理中 <b class="text-warning">{{ counts.get('processing', 0) }}</b> ·
+      确认恢复 <b>{{ counts.get('recovered', 0) }}</b>
+    </div>
+    <div class="col-md-12">
+      <div class="small mt-1">
+        <span class="text-muted">时间范围：</span>
+        {% if label %}<span class="badge bg-info text-dark">{{ label }}</span>{% endif %}
+        <a href="{{ range_links.today }}" class="ms-2" title="仅今天">今日</a>
+        <a href="{{ range_links.d7 }}" class="ms-2" title="仅最近7天">近7天</a>
+        <a href="{{ range_links.d30 }}" class="ms-2">近30天</a>
+        <a href="{{ range_links.all }}" class="ms-2" title="不限时间，可能较慢">全部</a>
+      </div>
+    </div>
+  </form>
+</div>
+<table class="table table-hover mb-0"><thead><tr>
+  <th>单号</th><th>线体</th><th>类型</th><th>优先级</th><th>状态</th><th>呼叫人</th><th>呼叫对象</th><th>处理人</th><th>发起时间</th><th>持续(分)</th><th>操作</th>
+</tr></thead><tbody>
+{% for t in tickets %}
+  <tr>
+    <td><a href="/andon/{{ t.id }}">{{ t.ticket_no }}</a></td>
+    <td>{{ t.line_code }}</td><td>{{ t.call_type }}</td><td>{{ PRIORITY_LABEL.get(t.priority, t.priority) }}</td>
+    <td><span class="badge {{ ANDON_BADGE.get(t.status, 'bg-secondary') }}">{{ ANDON_STATUS.get(t.status, t.status) }}</span></td>
+    <td>{{ t.caller }}</td><td>{{ t.callee_name }}</td><td>{{ t.handler_name }}</td>
+    <td>{{ (t.created_at or '')[5:16] }}</td><td>{{ t.duration_min|min1 }}</td>
+    <td><a href="/andon/{{ t.id }}" class="btn btn-sm btn-outline-primary">详情</a></td>
+  </tr>
+{% else %}
+  <tr><td colspan="11" class="text-center text-muted py-4">当前筛选条件下暂无安灯工单</td></tr>
+{% endfor %}
+</tbody></table>
+{% include '_pager.html' %}
+</div>
+{% endblock %}
